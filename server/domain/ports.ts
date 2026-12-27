@@ -30,6 +30,13 @@ export interface LlmClient {
   stream(params: Anthropic.MessageCreateParamsNonStreaming, onText: (delta: string) => void): Promise<Anthropic.Message>
 }
 
+/** Records what the application does. `work` gets a function that sets the result of the span. */
+export interface Tracer {
+  span<T>(kind: 'span' | 'tool', name: string, input: unknown, work: (output: (value: unknown) => void) => Promise<T>): Promise<T>
+}
+
+export const noTracer: Tracer = { span: (_kind, _name, _input, work) => work(() => {}) }
+
 export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
   scan(directory: string): Promise<{ directory: string; files: { path: string; hash: string }[] }>

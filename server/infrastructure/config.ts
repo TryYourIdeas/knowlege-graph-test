@@ -1,6 +1,8 @@
 export interface Config {
   llm: { baseUrl: string; apiKey: string; ingestModel: string; searchModel: string }
   neo4j: { uri: string; user: string; password: string }
+  /** Without it, tracing is off. */
+  langfuse?: { baseUrl: string; publicKey: string; secretKey: string }
 }
 
 const REQUIRED = [
@@ -12,7 +14,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const missing = REQUIRED.filter(name => !env[name]?.trim())
   if (missing.length) throw new Error(`Set these variables in .env: ${missing.join(', ')}`)
   const value = (name: typeof REQUIRED[number]) => env[name]!.trim()
+  const [baseUrl, publicKey, secretKey] = ['LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY'].map(name => env[name]?.trim())
   return {
+    ...(baseUrl && publicKey && secretKey && { langfuse: { baseUrl, publicKey, secretKey } }),
     llm: {
       // The SDK adds /v1 itself.
       baseUrl: value('LLM_BASE_URL').replace(/\/+$/, '').replace(/\/v1$/, ''),

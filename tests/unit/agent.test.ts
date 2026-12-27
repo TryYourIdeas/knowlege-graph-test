@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../shared/types'
 import { runAgent } from '../../server/domain/agent'
 import type { GraphRepository } from '../../server/domain/ports'
-import { fakeLlm, reply, textBlock, toolUse } from './fakes'
+import { fakeLlm, fakeTracer, reply, textBlock, toolUse } from './fakes'
 
 const graph = {
   searchChunks: async () => [{ id: 'x-0', path: '/d/a.md', snippet: 'Ada' }],
@@ -41,6 +41,17 @@ describe('runAgent', () => {
   ])('returns an error result for %s', async (_name, call) => {
     const { requests } = await run([reply([call]), answer('I cannot find it.')])
     expect(requests[1]!.messages.at(-1)).toMatchObject({ content: [{ type: 'tool_result', is_error: true }] })
+  })
+
+  test('records one span for the question and one for each tool', async () => {
+    const { tracer, spans } = fakeTracer()
+    const { llm } = fakeLlm([reply([toolUse('search_chunks', { query: 'Ada' }), toolUse('delete_all', {}, 't2')]), answer('Ada wrote notes. [c:x-0]')])
+    await runAgent({ llm, graph, model: 'm', tracer }, [{ role: 'user', content: 'Who is Ada?' }], () => {})
+    expect(spans).toEqual([
+      { kind: 'span', name: 'chat', input: 'Who is Ada?', output: 'Ada wrote notes. [1]' },
+      { kind: 'tool', name: 'search_chunks', input: { query: 'Ada' }, output: [{ id: 'x-0', path: '/d/a.md', snippet: 'Ada' }] },
+      { kind: 'tool', name: 'delete_all', input: {}, output: { error: 'The tool failed' } },
+    ])
   })
 
   test('keeps a bracketed number that a tool result contains', async () => {

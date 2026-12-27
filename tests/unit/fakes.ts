@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { LlmClient } from '../../server/domain/ports'
+import type { LlmClient, Tracer } from '../../server/domain/ports'
 
 export const toolUse = (name: string, input: unknown, id = 't1') =>
   ({ type: 'tool_use', id, name, input }) as Anthropic.ToolUseBlock
@@ -25,4 +25,17 @@ export function fakeLlm(replies: Anthropic.Message[]) {
     },
   }
   return { llm, requests }
+}
+
+/** Records each span with its input and its last output. */
+export function fakeTracer() {
+  const spans: { kind: string; name: string; input: unknown; output?: unknown }[] = []
+  const tracer: Tracer = {
+    span(kind, name, input, work) {
+      const span: typeof spans[number] = { kind, name, input }
+      spans.push(span)
+      return work((output) => { span.output = output })
+    },
+  }
+  return { tracer, spans }
 }

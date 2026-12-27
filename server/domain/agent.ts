@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { ChatEvent, ChatMessage, Source } from '../../shared/types'
 import { ground } from './grounding'
-import type { GraphRepository, LlmClient } from './ports'
+import { noTracer, type GraphRepository, type LlmClient, type Tracer } from './ports'
 
 const MAX_CALLS = 10
 const MAX_HISTORY = 10
@@ -54,8 +54,20 @@ const TOOLS = [
     }),
 ]
 
-export async function runAgent(
-  { llm, graph, model }: { llm: LlmClient; graph: GraphRepository; model: string },
+interface Deps { llm: LlmClient; graph: GraphRepository; model: string; tracer?: Tracer }
+
+export function runAgent(deps: Deps, history: ChatMessage[], emit: (event: ChatEvent) => void): Promise<void> {
+  const tracer = deps.tracer ?? noTracer
+  return tracer.span('span', 'chat', history.at(-1)?.content, output => answerQuestion(deps, tracer, history, (event) => {
+    if (event.type === 'done') output(event.answer)
+    if (event.type === 'error') output({ error: event.message })
+    emit(event)
+  }))
+}
+
+async function answerQuestion(
+  { llm, graph, model }: Deps,
+  tracer: Tracer,
   history: ChatMessage[],
   emit: (event: ChatEvent) => void,
 ): Promise<void> {
@@ -66,18 +78,22 @@ export async function runAgent(
 
   async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
     emit({ type: 'tool', name: call.name, input: call.input })
-    try {
-      const tool = TOOLS.find(t => t.definition.name === call.name)
-      if (!tool) throw new Error(`Unknown tool: ${call.name}`)
-      const { content, chunkIds } = await tool.run(call.input, graph)
-      for (const id of chunkIds) retrieved.add(id)
-      const result = JSON.stringify(content)
-      seenText += result
-      return { type: 'tool_result', tool_use_id: call.id, content: result }
-    } catch (error) {
-      const reason = error instanceof z.ZodError ? 'The input is not valid' : 'The tool failed'
-      return { type: 'tool_result', tool_use_id: call.id, content: reason, is_error: true }
-    }
+    return tracer.span('tool', call.name, call.input, async (output) => {
+      try {
+        const tool = TOOLS.find(t => t.definition.name === call.name)
+        if (!tool) throw new Error(`Unknown tool: ${call.name}`)
+        const { content, chunkIds } = await tool.run(call.input, graph)
+        for (const id of chunkIds) retrieved.add(id)
+        const result = JSON.stringify(content)
+        seenText += result
+        output(content)
+        return { type: 'tool_result', tool_use_id: call.id, content: result }
+      } catch (error) {
+        const reason = error instanceof z.ZodError ? 'The input is not valid' : 'The tool failed'
+        output({ error: reason })
+        return { type: 'tool_result', tool_use_id: call.id, content: reason, is_error: true }
+      }
+    })
   }
 
   for (let call = 1; call <= MAX_CALLS; call++) {

@@ -12,6 +12,7 @@
 | `shared` | Types that the page and the server use |
 
 Only `neo4jGraph.ts` contains Cypher queries. Only `llm.ts` creates the SDK client.
+Only `tracing.ts` knows Langfuse. The domain records spans through the `Tracer` interface.
 
 ## Data flow
 
@@ -19,6 +20,12 @@ Ingestion: directory, files, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
 
 Question: page, `POST /api/chat`, agent loop with `LLM_SEARCH_MODEL`, read-only tools, Neo4j.
 The answer goes back as one JSON object on each line.
+
+## Traces
+
+`tracing.ts` records each model call with the OpenInference instrumentation of the Anthropic SDK.
+The domain adds one `chat` span for each question and one `ingest-file` span for each file. Each graph tool gets a `tool` span.
+`server/plugins/tracing.ts` sends the remaining traces when the server stops.
 
 ## Server routes
 
@@ -41,6 +48,7 @@ It makes a maximum of 10 model calls for each question. The last call has no too
 - The server can read each directory that the user enters. Do not put the application on a network.
 - The model cannot write data or run commands.
 - The application sends document text to the LLM endpoint.
+- If tracing is on, the application also sends questions, answers and document text to `LANGFUSE_BASE_URL`.
 
 ## Limits
 
@@ -58,7 +66,7 @@ All host ports are in the range 7000-7500. This prevents a conflict with other p
 | 7100 | Application |
 | 7150 | Application in the end-to-end test |
 | 7160 | Stand-in LLM in the end-to-end test |
-| 7200 | Langfuse web page (planned) |
+| 7200 | Langfuse web page |
 | 7474 | Neo4j web page |
 | 7475 | Neo4j database |
 | 7476 | Neo4j test database |

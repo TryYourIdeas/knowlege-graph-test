@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { BusyError, createIngestionService, DirectoryError } from '../../server/domain/ingestion'
 import { NoGraphError } from '../../server/domain/extraction'
-import type { Extraction, FileSource, GraphRepository } from '../../server/domain/ports'
+import { fakeTracer } from './fakes'
+import type { Extraction, FileSource, GraphRepository, Tracer } from '../../server/domain/ports'
 
 const nothing: Extraction = { entities: [], relationships: [] }
 
@@ -12,6 +13,7 @@ function setup(options: {
   scanError?: Error
   onRead?: () => void
   onSave?: () => void
+  tracer?: Tracer
 } = {}) {
   const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[] }
   const disk = options.disk ?? {}
@@ -32,6 +34,7 @@ function setup(options: {
     graph,
     files,
     now: () => 'now',
+    tracer: options.tracer,
     extract: async (text) => {
       calls.extracted.push(text)
       return options.extract ? options.extract(text) : nothing
@@ -127,6 +130,21 @@ describe('ingestion', () => {
     expect(seen[5]).toEqual({ path, step: 'extracting', passages: { done: 4, total } })
     expect(seen.at(-1)).toEqual({ path, step: 'saving' })
     expect(service.state().current).toBeUndefined()
+  })
+
+  test('records one span for each file that it processes', async () => {
+    const { tracer, spans } = fakeTracer()
+    const { run } = setup({
+      tracer,
+      disk: { '/a/b/bad.md': 'bad', '/a/b/good.md': 'good', '/a/b/same.md': 'same' },
+      indexed: [{ path: '/a/b/same.md', hash: 'hash:same' }],
+      extract: async (text) => { if (text === 'bad') throw new Error('boom'); return nothing },
+    })
+    await run()
+    expect(spans).toEqual([
+      { kind: 'span', name: 'ingest-file', input: '/a/b/bad.md', output: { error: 'boom' } },
+      { kind: 'span', name: 'ingest-file', input: '/a/b/good.md', output: { passages: 1, withoutGraphData: 0 } },
+    ])
   })
 
   test('removes nothing when the scan fails', async () => {

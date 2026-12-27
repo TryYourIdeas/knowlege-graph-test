@@ -13,6 +13,11 @@ describe('loadConfig', () => {
       neo4j: { uri: 'bolt://n', user: 'u', password: 'p' },
     })
   })
+  const keys = { LANGFUSE_BASE_URL: 'http://l:1', LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
+  test('turns tracing on only with all three Langfuse variables', () => {
+    expect(loadConfig({ ...full, ...keys }).langfuse).toEqual({ baseUrl: 'http://l:1', publicKey: 'pk', secretKey: 'sk' })
+    for (const name of Object.keys(keys)) expect(loadConfig({ ...full, ...keys, [name]: ' ' }).langfuse).toBeUndefined()
+  })
   test('names all missing variables', () => {
     expect(() => loadConfig({ LLM_API_KEY: 'k' }))
       .toThrow(/LLM_BASE_URL.*LLM_INGEST_MODEL.*LLM_SEARCH_MODEL.*NEO4J_URI.*NEO4J_USER.*NEO4J_PASSWORD/s)
