@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nuxt dev --host 127.0.0.1",
+    "dev": "nuxt dev --host 127.0.0.1 --port 7100",
     "build": "nuxt build",
-    "start": "HOST=127.0.0.1 node --env-file=.env .output/server/index.mjs",
+    "start": "HOST=127.0.0.1 PORT=7100 node --env-file=.env .output/server/index.mjs",
     "test": "vitest run --project unit --project components",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",

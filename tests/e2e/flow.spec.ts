@@ -7,7 +7,7 @@ import neo4j from 'neo4j-driver'
 let dirs: string[] = []
 
 test.beforeAll(async () => {
-  const driver = neo4j.driver('bolt://localhost:7688', neo4j.auth.basic('neo4j', 'test-password'))
+  const driver = neo4j.driver('bolt://localhost:7476', neo4j.auth.basic('neo4j', 'test-password'))
   await driver.executeQuery('MATCH (n) DETACH DELETE n')
   await driver.close()
   for (const [file, text] of [['ada.md', 'Ada Lovelace wrote notes.'], ['grace.md', 'Grace Hopper wrote a compiler.']]) {

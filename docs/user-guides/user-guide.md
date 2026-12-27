@@ -13,7 +13,7 @@
 3. Set the values in `.env`. Set `LLM_BASE_URL` without `/v1`.
 4. Start the database: `docker compose up -d neo4j`.
 5. Start the application: `npm run dev`.
-6. Open `http://127.0.0.1:3000`.
+6. Open `http://127.0.0.1:7100`.
 
 If you use `llama-server`, start it with the `--jinja` option. Tool calls need this option.
 

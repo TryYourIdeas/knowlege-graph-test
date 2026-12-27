@@ -47,3 +47,18 @@ It makes a maximum of 10 model calls for each question. The last call has no too
 - Citations show the sources. They do not prove that a statement is correct.
 - Two different names for the same thing become two entities.
 - The application sends no `thinking`, `effort` or fallback settings, because compatible endpoints can reject them.
+
+## Ports
+
+All host ports are in the range 7000-7500. This prevents a conflict with other projects.
+
+| Port | Use |
+|---|---|
+| 7000 | Free for a local LLM server |
+| 7100 | Application |
+| 7150 | Application in the end-to-end test |
+| 7160 | Stand-in LLM in the end-to-end test |
+| 7200 | Langfuse web page (planned) |
+| 7474 | Neo4j web page |
+| 7475 | Neo4j database |
+| 7476 | Neo4j test database |
