@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useFiles } from './composables/useFiles'
 import './assets/main.css'
 
 const { files, job, error, refresh, addDirectory, removeFiles } = useFiles()
 const resetKey = ref(0)
+
+// Old answers can contain facts that left the graph, also after a second add of a directory.
+watch(() => job.value.revision, () => resetKey.value++)
 
 useHead({ title: 'Knowledge graph chat', htmlAttrs: { lang: 'en' } })
 onMounted(refresh)

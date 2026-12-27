@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import FolderForm from '../../app/components/FolderForm.vue'
 import { expectAccessible } from './setup'
 
-const idle = { running: false, total: 0, done: 0, failed: [] }
+const idle = { running: false, total: 0, done: 0, revision: 0, failed: [] }
 
 test('submits the path', async () => {
   const { emitted, container } = render(FolderForm, { props: { job: idle } })
@@ -15,7 +15,7 @@ test('submits the path', async () => {
 })
 
 test('shows progress and is disabled while a job runs', async () => {
-  const job = { running: true, total: 8, done: 2, failed: [{ path: '/d/bad.pdf', error: 'No text found (scanned PDF?)' }] }
+  const job = { running: true, total: 8, done: 2, revision: 0, failed: [{ path: '/d/bad.pdf', error: 'No text found (scanned PDF?)' }] }
   const { container } = render(FolderForm, { props: { job } })
   expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(true)
   screen.getByText('Processing 3 of 8 files')

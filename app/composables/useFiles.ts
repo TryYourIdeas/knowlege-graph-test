@@ -4,7 +4,7 @@ import { request } from './request'
 
 export function useFiles() {
   const files = ref<FileEntry[]>([])
-  const job = ref<JobState>({ running: false, total: 0, done: 0, failed: [] })
+  const job = ref<JobState>({ running: false, total: 0, done: 0, failed: [], revision: 0 })
   const error = ref('')
   let timer: ReturnType<typeof setTimeout> | undefined
 

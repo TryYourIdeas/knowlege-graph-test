@@ -55,12 +55,13 @@ describe('neo4j graph', () => {
     expect((await graph.listFiles()).find(f => f.path === '/d/a')!.hash).toBe('h2')
   })
 
-  test('markFailed keeps the data and the old hash', async () => {
+  test('markFailed removes the old content of the file only', async () => {
     await addTwo()
     await graph.markFailed(doc('/d/a'), 'broken')
     const file = (await graph.listFiles()).find(f => f.path === '/d/a')!
-    expect(file).toMatchObject({ status: 'failed', error: 'broken', hash: 'h1' })
-    expect(await count('MATCH (c:Chunk) RETURN count(c)')).toBe(2)
+    expect(file).toMatchObject({ status: 'failed', error: 'broken' })
+    expect(await graph.readChunks(['a-0', 'b-0'])).toMatchObject([{ id: 'b-0' }])
+    expect(await count('MATCH (e:Entity) RETURN count(e)')).toBe(2)
   })
 
   test('markFailed records a new file', async () => {

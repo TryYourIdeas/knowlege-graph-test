@@ -1,6 +1,6 @@
 # Design: agentic RAG with a knowledge graph
 
-Status: proposed. Waits for approval.
+Status: approved.
 
 ## Purpose
 
@@ -90,9 +90,11 @@ rule does not find two different names for the same thing.
 3. It does not process files that did not change.
 4. For each changed file, it removes the old data and divides the text into chunks.
 5. The ingestion model returns entities and relationships through a tool call.
-6. The application validates the data with a schema. It tries one more time if the data is not valid.
+6. The application validates the data with a schema. If the data is not valid, it tries one more time.
+   A passage that gives no valid data stays searchable. If all passages of a file fail, the file fails.
 7. It writes the data to Neo4j.
-8. The page shows the progress and the files that failed.
+8. The page shows the progress and the files that failed. A failed file has no content in the graph.
+9. If content leaves the graph, the page clears the conversation.
 
 A new directory does not remove data from other directories. Entities from all
 directories connect when their names and types are the same.

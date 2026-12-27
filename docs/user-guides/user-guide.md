@@ -27,6 +27,9 @@ The application reads `.md`, `.txt` and `.pdf` files with text, with a maximum o
 If you add the same directory again, the application reads only new and changed files.
 It also removes files that are not on the disk.
 
+A file with the status `failed` supplies no answers. Add the directory again to process it again.
+If content leaves the graph, the page clears the conversation.
+
 ## Remove files
 
 > **CAUTION:** REMOVAL DELETES THE DATA OF THE SELECTED FILES FROM THE GRAPH. TO GET THE DATA BACK, ADD THE DIRECTORY AGAIN.

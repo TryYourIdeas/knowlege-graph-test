@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { BusyError, createIngestionService, DirectoryError } from '../../server/domain/ingestion'
+import { NoGraphError } from '../../server/domain/extraction'
 import type { Extraction, FileSource, GraphRepository } from '../../server/domain/ports'
 
 const nothing: Extraction = { entities: [], relationships: [] }
@@ -71,6 +72,40 @@ describe('ingestion', () => {
     expect(calls.replaced).toEqual(['/a/b/good.md'])
     expect(service.state().failed).toEqual([{ path: '/a/b/bad.md', error: 'boom' }])
   })
+  test('keeps a file when only some passages give no graph data', async () => {
+    const { run, calls, service } = setup({
+      disk: { '/a/b/x.md': 'word '.repeat(1000) },
+      extract: (() => { let n = 0; return async () => { if (n++ === 1) throw new NoGraphError(); return nothing } })(),
+    })
+    await run()
+    expect(calls.replaced).toEqual(['/a/b/x.md'])
+    expect(calls.failed).toEqual([])
+    expect(service.state().failed).toEqual([{ path: '/a/b/x.md', error: '1 of 3 passages have no graph data. Their text is searchable.' }])
+  })
+  test('fails a file when no passage gives graph data', async () => {
+    const { run, calls } = setup({ disk: { '/a/b/x.md': 'x' }, extract: async () => { throw new NoGraphError() } })
+    await run()
+    expect(calls.failed).toEqual([['/a/b/x.md', 'The model returned no valid graph data']])
+    expect(calls.replaced).toEqual([])
+  })
+
+  // I1: the page clears the chat when the revision changes.
+  test.each([
+    ['a new file', {}, 0],
+    ['a changed file', { indexed: [{ path: '/a/b/x.md', hash: 'old' }] }, 1],
+  ])('changes the revision for %s: %j', async (_name, options, revision) => {
+    const { run, service } = setup({ disk: { '/a/b/x.md': 'x' }, ...options })
+    await run()
+    expect(service.state().revision).toBe(revision)
+  })
+  test('changes the revision when files are gone or removed, and keeps it for the next job', async () => {
+    const { run, service } = setup({ indexed: [{ path: '/a/b/gone.md', hash: 'h' }] })
+    await run()
+    expect(service.state().revision).toBe(1)
+    await service.remove(['/a/b/other.md'])
+    expect(service.state().revision).toBe(2)
+  })
+
   test('removes nothing when the scan fails', async () => {
     const { service, calls } = setup({ scanError: new Error('EACCES'), indexed: [{ path: '/a/b/x.md', hash: 'h' }] })
     await expect(service.start('/a/b')).rejects.toThrow('EACCES')

@@ -12,3 +12,8 @@ test('reads a marker with more than one id', () => {
 test('removes numbers that the model wrote itself', () => {
   expect(ground('A [1] B [c:x-0]', new Set(['x-0'])).answer).toBe('A  B [1]')
 })
+
+test('keeps bracketed numbers that come from the documents', () => {
+  expect(ground('Read argv[1] and note [12]. [c:x-0]', new Set(['x-0']), 'see note [12]').answer)
+    .toBe('Read argv[1] and note [12]. [1]')
+})

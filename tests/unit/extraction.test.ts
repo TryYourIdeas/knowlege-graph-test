@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { extractGraph } from '../../server/domain/extraction'
+import { extractGraph, NoGraphError } from '../../server/domain/extraction'
 import { fakeLlm, reply, textBlock, toolUse } from './fakes'
 
 const ada = { name: 'Ada', type: 'Person', description: 'A mathematician' }
@@ -24,6 +24,14 @@ describe('extractGraph', () => {
     const { llm } = fakeLlm([reply([toolUse('record_graph', input)])])
     expect((await extractGraph(llm, 'm', 'text')).entities[0]!.type).toBe('Other')
   })
+  test('accepts missing lists and descriptions, and cuts long text', async () => {
+    const input = { entities: [{ name: 'Ada', type: 'Person' }, { ...engine, description: 'x'.repeat(2000) }] }
+    const { llm, requests } = fakeLlm([reply([toolUse('record_graph', input)])])
+    const result = await extractGraph(llm, 'm', 'text')
+    expect(result.entities.map(e => e.description.length)).toEqual([0, 1000])
+    expect(result.relationships).toEqual([])
+    expect(requests).toHaveLength(1)
+  })
   test('tries a second time after invalid data', async () => {
     const { llm, requests } = fakeLlm([
       reply([toolUse('record_graph', { entities: 'no' })]),
@@ -34,7 +42,7 @@ describe('extractGraph', () => {
   })
   test('fails after two replies without a tool call', async () => {
     const { llm } = fakeLlm([reply([textBlock('no')], 'end_turn'), reply([textBlock('no')], 'end_turn')])
-    await expect(extractGraph(llm, 'm', 'text')).rejects.toThrow(/no valid graph/i)
+    await expect(extractGraph(llm, 'm', 'text')).rejects.toThrow(NoGraphError)
   })
   test.each(['max_tokens', 'refusal'] as const)('fails on stop reason %s', async (stop) => {
     const { llm, requests } = fakeLlm([reply([toolUse('record_graph', good)], stop)])

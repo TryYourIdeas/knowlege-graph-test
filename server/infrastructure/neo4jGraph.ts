@@ -104,11 +104,14 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
     },
 
     async markFailed(doc, error) {
-      // The old chunks and hash stay, so the next add processes the file again.
-      await query(
-        `MERGE (d:Document {path: $path}) ON CREATE SET d.hash = ''
-         SET d.directory = $directory, d.addedAt = $addedAt, d.status = 'failed', d.error = $error`,
-        { ...doc, error })
+      // The file changed, so its old content must not supply answers.
+      await write(async (tx) => {
+        await removeContent(tx, [doc.path])
+        await tx.run(
+          `MERGE (d:Document {path: $path})
+           SET d.directory = $directory, d.hash = '', d.addedAt = $addedAt, d.status = 'failed', d.error = $error`,
+          { ...doc, error })
+      })
     },
 
     async removeDocuments(paths) {

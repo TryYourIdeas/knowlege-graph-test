@@ -22,6 +22,7 @@ A `MENTIONS` item keeps the description that one chunk gives. A `RELATES_TO` ite
 
 - Entities with the same normalized name and the same type are one entity.
 - A file has one entry, because its path is unique.
+- A failed file has no chunks. The next add processes it again.
 - When the user removes a document, its chunks, descriptions and relationships go.
 - An entity goes when no chunk mentions it.
 - Only one ingestion or removal changes the graph at a time.

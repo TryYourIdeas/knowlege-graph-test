@@ -43,6 +43,14 @@ describe('runAgent', () => {
     expect(requests[1]!.messages.at(-1)).toMatchObject({ content: [{ type: 'tool_result', is_error: true }] })
   })
 
+  test('keeps a bracketed number that a tool result contains', async () => {
+    const noted = { ...graph, searchChunks: async () => [{ id: 'x-0', path: '/d/a.md', snippet: 'See note [12].' }] } as GraphRepository
+    const { llm } = fakeLlm([search(), answer('See note [12]. [c:x-0]')])
+    const events: ChatEvent[] = []
+    await runAgent({ llm, graph: noted, model: 'm' }, [{ role: 'user', content: 'q' }], e => events.push(e))
+    expect(events.at(-1)).toMatchObject({ answer: 'See note [12]. [1]' })
+  })
+
   test('is not grounded without a citation of a retrieved chunk', async () => {
     const { done } = await run([search(), answer('Ada was born in 1815. [c:zz-9]')])
     expect(done).toMatchObject({ grounded: false, sources: [] })

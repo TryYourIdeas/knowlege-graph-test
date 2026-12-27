@@ -6,8 +6,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 test('polls while a job runs and then stops', async () => {
   vi.useFakeTimers()
-  const states = [{ running: true, total: 1, done: 0, failed: [] }, { running: false, total: 1, done: 1, failed: [] }]
-  const fetch = vi.fn(async (url: string) => (url === '/api/files' ? json([]) : json(states.shift() ?? { running: false, total: 0, done: 0, failed: [] })))
+  const states = [{ running: true, total: 1, done: 0, revision: 0, failed: [] }, { running: false, total: 1, done: 1, revision: 0, failed: [] }]
+  const fetch = vi.fn(async (url: string) => (url === '/api/files' ? json([]) : json(states.shift() ?? { running: false, total: 0, done: 0, revision: 0, failed: [] })))
   vi.stubGlobal('fetch', fetch)
   const { job, refresh } = useFiles()
   await refresh()

@@ -13,6 +13,8 @@ export interface JobState {
   done: number
   failed: { path: string; error: string }[]
   error?: string
+  /** Increases when content leaves the graph. The page then clears the chat. */
+  revision: number
 }
 
 export interface Source { n: number; chunkId: string; path: string; page?: number; text: string }

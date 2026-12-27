@@ -62,6 +62,7 @@ export async function runAgent(
   const messages: Anthropic.MessageParam[] = history.slice(-MAX_HISTORY)
   while (messages.length && messages[0]!.role !== 'user') messages.shift()
   const retrieved = new Set<string>()
+  let seenText = ''
 
   async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
     emit({ type: 'tool', name: call.name, input: call.input })
@@ -70,7 +71,9 @@ export async function runAgent(
       if (!tool) throw new Error(`Unknown tool: ${call.name}`)
       const { content, chunkIds } = await tool.run(call.input, graph)
       for (const id of chunkIds) retrieved.add(id)
-      return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(content) }
+      const result = JSON.stringify(content)
+      seenText += result
+      return { type: 'tool_result', tool_use_id: call.id, content: result }
     } catch (error) {
       const reason = error instanceof z.ZodError ? 'The input is not valid' : 'The tool failed'
       return { type: 'tool_result', tool_use_id: call.id, content: reason, is_error: true }
@@ -102,7 +105,7 @@ export async function runAgent(
   }
 
   async function finish(text: string) {
-    const { answer, chunkIds } = ground(text, retrieved)
+    const { answer, chunkIds } = ground(text, retrieved, seenText)
     const chunks = chunkIds.length ? await graph.readChunks(chunkIds) : []
     // A chunk can disappear if the user removes its file during the answer.
     const sources: Source[] = chunkIds.flatMap((chunkId, i) => {
