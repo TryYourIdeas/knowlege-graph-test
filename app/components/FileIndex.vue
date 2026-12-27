@@ -4,21 +4,35 @@ import type { FileEntry } from '../../shared/types'
 
 const props = defineProps<{ files: FileEntry[]; busy: boolean; remove: (paths: string[]) => Promise<boolean> }>()
 const emit = defineEmits<{ removed: [] }>()
-const selected = ref<string[]>([])
+/** The page also uses the selection, to limit the chat. */
+const selected = defineModel<string[]>('selected', { default: () => [] })
 
 watch(() => props.files, (files) => {
   const paths = new Set(files.map(f => f.path))
   selected.value = selected.value.filter(p => paths.has(p))
 })
 
-const all = computed({
-  get: () => props.files.length > 0 && selected.value.length === props.files.length,
-  set: (checked: boolean) => { selected.value = checked ? props.files.map(f => f.path) : [] },
-})
 
 const name = (file: FileEntry) =>
   file.path.startsWith(`${file.directory}/`) ? file.path.slice(file.directory.length + 1) : file.path
 const title = (file: FileEntry) => file.title ?? name(file)
+
+const filter = ref('')
+const shown = computed(() => {
+  const text = filter.value.trim().toLowerCase()
+  return props.files.filter(file => [title(file), ...file.topics].some(value => value.toLowerCase().includes(text)))
+})
+const hidden = computed(() => selected.value.filter(path => !shown.value.some(f => f.path === path)).length)
+
+/** The check box of the header changes only the files that the filter shows. */
+const all = computed({
+  get: () => shown.value.length > 0 && shown.value.every(f => selected.value.includes(f.path)),
+  set: (checked: boolean) => {
+    const paths = shown.value.map(f => f.path)
+    const others = selected.value.filter(path => !paths.includes(path))
+    selected.value = checked ? [...others, ...paths] : others
+  },
+})
 const link = (file: FileEntry) => `/api/files/content?path=${encodeURIComponent(file.path)}`
 
 /** The panel with the other data of one file. */
@@ -38,7 +52,8 @@ const hidePanel = () => { panel.value = undefined }
 
 async function removeSelected() {
   const paths = [...selected.value]
-  if (!window.confirm(`Remove ${paths.length} file(s) from the graph? The files on disk do not change.`)) return
+  const warning = hidden.value ? ` ${hidden.value} of them ${hidden.value === 1 ? 'is' : 'are'} hidden by the filter.` : ''
+  if (!window.confirm(`Remove ${paths.length} file(s) from the graph?${warning} The files on disk do not change.`)) return
   if (await props.remove(paths)) {
     selected.value = []
     emit('removed')
@@ -48,18 +63,21 @@ async function removeSelected() {
 
 <template>
   <div class="file-index">
+    <div class="filter">
+      <input v-model="filter" type="search" aria-label="Filter by title or topic" placeholder="Filter by title or topic" autocomplete="off">
+    </div>
     <div class="table">
       <table>
         <caption class="visually-hidden">Indexed files</caption>
         <thead>
           <tr>
-            <th><input v-model="all" type="checkbox" aria-label="Select all files" :disabled="!files.length"></th>
+            <th><input v-model="all" type="checkbox" aria-label="Select all files" :disabled="!shown.length"></th>
             <th scope="col">Title</th>
             <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(file, i) in files" :key="file.path">
+          <tr v-for="(file, i) in shown" :key="file.path">
             <td><input v-model="selected" type="checkbox" :value="file.path" :aria-label="`Select ${title(file)}`"></td>
             <td>
               <div @mouseenter="showPanel(file, $event)" @mouseleave="hidePanel" @keydown.esc="hidePanel">
@@ -81,10 +99,11 @@ async function removeSelected() {
         </tbody>
       </table>
       <p v-if="!files.length" class="muted">No files. Add a folder.</p>
+      <p v-else-if="!shown.length" class="muted">No file matches the filter.</p>
     </div>
     <div class="actions">
       <button type="button" class="danger" :disabled="busy || !selected.length" @click="removeSelected">Remove selected</button>
-      <span class="muted">{{ selected.length }} selected</span>
+      <span class="muted">{{ selected.length }} selected{{ hidden ? ` (${hidden} hidden by the filter)` : '' }}</span>
     </div>
   </div>
 </template>

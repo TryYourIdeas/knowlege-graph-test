@@ -197,42 +197,47 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
       })
     },
 
-    async searchEntities(q, limit) {
+    // In each query, the scope applies before the limit.
+    async searchEntities(q, limit, paths) {
       const search = luceneQuery(q)
       if (!search) return []
       return query(
         `CALL db.index.fulltext.queryNodes('entity_name', $search) YIELD node AS e, score
-         WITH e, score ORDER BY score DESC LIMIT $limit
-         MATCH (c:Chunk)-[m:MENTIONS]->(e)
+         MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk)-[m:MENTIONS]->(e)
+         WHERE $paths IS NULL OR d.path IN $paths
          WITH e, score, collect({text: m.description, chunkId: c.id})[..5] AS descriptions
-         RETURN e.name AS name, e.type AS type, descriptions ORDER BY score DESC`,
-        { search, limit: neo4j.int(limit) })
+         ORDER BY score DESC LIMIT $limit
+         RETURN e.name AS name, e.type AS type, descriptions`,
+        { search, limit: neo4j.int(limit), paths: paths ?? null })
     },
 
-    async getRelationships(entity, limit) {
+    async getRelationships(entity, limit, paths) {
       return query(
         `MATCH (s:Entity)-[r:RELATES_TO]->(t:Entity)
-         WHERE s.normalizedName = $name OR t.normalizedName = $name
+         WHERE (s.normalizedName = $name OR t.normalizedName = $name)
+           AND ($paths IS NULL OR EXISTS {
+             MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk {id: r.chunkId}) WHERE d.path IN $paths })
          RETURN s.name AS source, r.type AS type, t.name AS target, r.description AS description, r.chunkId AS chunkId
          LIMIT $limit`,
-        { name: normalizeName(entity), limit: neo4j.int(limit) })
+        { name: normalizeName(entity), limit: neo4j.int(limit), paths: paths ?? null })
     },
 
-    async searchChunks(q, limit) {
+    async searchChunks(q, limit, paths) {
       const search = luceneQuery(q)
       if (!search) return []
       return query(
         `CALL db.index.fulltext.queryNodes('chunk_text', $search) YIELD node AS c, score
          MATCH (d:Document)-[:HAS_CHUNK]->(c)
+         WHERE $paths IS NULL OR d.path IN $paths
          RETURN c.id AS id, d.path AS path, left(c.text, 300) AS snippet ORDER BY score DESC LIMIT $limit`,
-        { search, limit: neo4j.int(limit) })
+        { search, limit: neo4j.int(limit), paths: paths ?? null })
     },
 
-    async readChunks(ids) {
+    async readChunks(ids, paths) {
       const rows = await query<{ id: string; path: string; page: number | null; text: string }>(
-        `MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk) WHERE c.id IN $ids
+        `MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk) WHERE c.id IN $ids AND ($paths IS NULL OR d.path IN $paths)
          RETURN c.id AS id, d.path AS path, c.page AS page, c.text AS text`,
-        { ids })
+        { ids, paths: paths ?? null })
       return rows.map(({ page, ...row }) => (page == null ? row : { ...row, page }))
     },
   } satisfies GraphRepository & { close(): Promise<void> }, isOutage)

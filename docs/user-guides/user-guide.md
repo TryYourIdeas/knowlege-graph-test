@@ -44,6 +44,8 @@ If content leaves the graph, the page clears the conversation.
 
 The list shows the title and the status of each file.
 
+- To find files, type text in **Filter by title or topic**. The list shows the files that have the text in the title or in a topic.
+- Files that the filter hides stay selected. The check box in the header changes only the files that you see.
 - To see the file, folder, topics and date, put the pointer or the keyboard focus on a title.
 - To open the file in a new tab, select its title.
 
@@ -67,6 +69,15 @@ The files on the disk do not change. The page clears the conversation.
 2. Open an item below **Sources** to read the passage.
 
 The label **not grounded** shows that the answer has no valid citation.
+
+## Limit the chat to some files
+
+1. Select the files in the table.
+2. Enter the question and select **Send**.
+
+The line above the question box shows the number of selected files. The answers then use only the passages of these files.
+If no file is selected, the chat uses all files. Each question shows the number of files that it used.
+The model gets only the earlier questions and answers that used the same files.
 
 ## See the graph
 

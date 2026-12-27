@@ -39,10 +39,11 @@ export interface GraphRepository {
   listTopics(): Promise<string[]>
   /** The first characters of the stored text of a file. */
   textStart(path: string, length: number): Promise<string>
-  searchEntities(q: string, limit: number): Promise<{ name: string; type: string; descriptions: { text: string; chunkId: string }[] }[]>
-  getRelationships(entity: string, limit: number): Promise<{ source: string; type: string; target: string; description: string; chunkId: string }[]>
-  searchChunks(q: string, limit: number): Promise<{ id: string; path: string; snippet: string }[]>
-  readChunks(ids: string[]): Promise<{ id: string; path: string; page?: number; text: string }[]>
+  /** The next four queries give only data of the files in `paths`. Without `paths`, they give all data. */
+  searchEntities(q: string, limit: number, paths?: string[]): Promise<{ name: string; type: string; descriptions: { text: string; chunkId: string }[] }[]>
+  getRelationships(entity: string, limit: number, paths?: string[]): Promise<{ source: string; type: string; target: string; description: string; chunkId: string }[]>
+  searchChunks(q: string, limit: number, paths?: string[]): Promise<{ id: string; path: string; snippet: string }[]>
+  readChunks(ids: string[], paths?: string[]): Promise<{ id: string; path: string; page?: number; text: string }[]>
 }
 
 export interface LlmClient {

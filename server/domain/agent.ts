@@ -19,11 +19,11 @@ Rules:
 interface Result { content: unknown; chunkIds: string[] }
 
 function defineTool<S extends z.ZodType>(
-  name: string, description: string, schema: S, run: (input: z.infer<S>, graph: GraphRepository) => Promise<Result>,
+  name: string, description: string, schema: S, run: (input: z.infer<S>, graph: GraphRepository, paths?: string[]) => Promise<Result>,
 ) {
   return {
     definition: { name, description, input_schema: z.toJSONSchema(schema) as Anthropic.Tool.InputSchema },
-    run: (input: unknown, graph: GraphRepository) => run(schema.parse(input), graph),
+    run: (input: unknown, graph: GraphRepository, paths?: string[]) => run(schema.parse(input), graph, paths),
   }
 }
 
@@ -31,30 +31,31 @@ const query = z.object({ query: z.string().describe('Search words') })
 
 const TOOLS = [
   defineTool('search_entities', 'Find entities by name. Gives their descriptions and chunk ids.', query,
-    async (input, graph) => {
-      const found = await graph.searchEntities(input.query, 10)
+    async (input, graph, paths) => {
+      const found = await graph.searchEntities(input.query, 10, paths)
       return { content: found, chunkIds: found.flatMap(e => e.descriptions.map(d => d.chunkId)) }
     }),
   defineTool('get_relationships', 'Get the relationships of one entity. Use the exact entity name.',
     z.object({ entity: z.string() }),
-    async (input, graph) => {
-      const found = await graph.getRelationships(input.entity, 30)
+    async (input, graph, paths) => {
+      const found = await graph.getRelationships(input.entity, 30, paths)
       return { content: found, chunkIds: found.map(r => r.chunkId) }
     }),
   defineTool('search_chunks', 'Find text passages that contain the search words.', query,
-    async (input, graph) => {
-      const found = await graph.searchChunks(input.query, 5)
+    async (input, graph, paths) => {
+      const found = await graph.searchChunks(input.query, 5, paths)
       return { content: found, chunkIds: found.map(c => c.id) }
     }),
   defineTool('read_chunks', 'Read the full text of passages by chunk id.',
     z.object({ ids: z.array(z.string()) }),
-    async (input, graph) => {
-      const found = await graph.readChunks(input.ids.slice(0, 8))
+    async (input, graph, paths) => {
+      const found = await graph.readChunks(input.ids.slice(0, 8), paths)
       return { content: found, chunkIds: found.map(c => c.id) }
     }),
 ]
 
-interface Deps { llm: LlmClient; graph: GraphRepository; model: string; tracer?: Tracer }
+/** `files` limits the answer to these files. Without it, or if it is empty, the answer uses all files. */
+interface Deps { llm: LlmClient; graph: GraphRepository; model: string; tracer?: Tracer; files?: string[] }
 
 export function runAgent(deps: Deps, history: ChatMessage[], emit: (event: ChatEvent) => void): Promise<void> {
   const tracer = deps.tracer ?? noTracer
@@ -66,7 +67,7 @@ export function runAgent(deps: Deps, history: ChatMessage[], emit: (event: ChatE
 }
 
 async function answerQuestion(
-  { llm, graph, model }: Deps,
+  { llm, graph, model, files }: Deps,
   tracer: Tracer,
   history: ChatMessage[],
   emit: (event: ChatEvent) => void,
@@ -74,6 +75,7 @@ async function answerQuestion(
   const messages: Anthropic.MessageParam[] = history.slice(-MAX_HISTORY)
   while (messages.length && messages[0]!.role !== 'user') messages.shift()
   const retrieved = new Set<string>()
+  const scope = files?.length ? files : undefined
   let seenText = ''
 
   async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
@@ -82,7 +84,7 @@ async function answerQuestion(
       try {
         const tool = TOOLS.find(t => t.definition.name === call.name)
         if (!tool) throw new Error(`Unknown tool: ${call.name}`)
-        const { content, chunkIds } = await tool.run(call.input, graph)
+        const { content, chunkIds } = await tool.run(call.input, graph, scope)
         for (const id of chunkIds) retrieved.add(id)
         const result = JSON.stringify(content)
         seenText += result
@@ -122,7 +124,7 @@ async function answerQuestion(
 
   async function finish(text: string) {
     const { answer, chunkIds } = ground(text, retrieved, seenText)
-    const chunks = chunkIds.length ? await graph.readChunks(chunkIds) : []
+    const chunks = chunkIds.length ? await graph.readChunks(chunkIds, scope) : []
     // A chunk can disappear if the user removes its file during the answer.
     const sources: Source[] = chunkIds.flatMap((chunkId, i) => {
       const chunk = chunks.find(c => c.id === chunkId)
