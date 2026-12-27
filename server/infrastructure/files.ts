@@ -48,6 +48,12 @@ export function createFileSource(): FileSource {
       return { directory, files }
     },
 
+    async original(path) {
+      // A link that replaced the file must not give the content of a different file.
+      if (await realpath(path) !== path) throw new Error('The file moved')
+      return readFile(path)
+    },
+
     async read(path) {
       if ((await stat(path)).size > MAX_BYTES) throw new Error('The file is larger than 20 MB')
       const bytes = await readFile(path)

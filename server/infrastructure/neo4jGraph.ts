@@ -7,6 +7,7 @@ const SCHEMA = [
   'CREATE CONSTRAINT document_path IF NOT EXISTS FOR (d:Document) REQUIRE d.path IS UNIQUE',
   'CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (c:Chunk) REQUIRE c.id IS UNIQUE',
   'CREATE CONSTRAINT entity_key IF NOT EXISTS FOR (e:Entity) REQUIRE (e.normalizedName, e.type) IS UNIQUE',
+  'CREATE CONSTRAINT topic_name IF NOT EXISTS FOR (t:Topic) REQUIRE t.normalizedName IS UNIQUE',
   'CREATE FULLTEXT INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON EACH [e.name]',
   'CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]',
 ]
@@ -16,8 +17,16 @@ function luceneQuery(q: string): string {
   return (q.match(/[\p{L}\p{N}]+/gu) ?? []).map(word => `"${word}"`).join(' ')
 }
 
-/** Removes the chunks of the documents, the relationships from those chunks and entities without a mention. */
+/** Removes the title and the topics of the documents. A topic without a file goes away. */
+async function removeSummary(tx: ManagedTransaction, paths: string[]) {
+  await tx.run('MATCH (d:Document) WHERE d.path IN $paths SET d.title = null', { paths })
+  await tx.run('MATCH (d:Document)-[r:HAS_TOPIC]->(:Topic) WHERE d.path IN $paths DELETE r', { paths })
+  await tx.run('MATCH (t:Topic) WHERE NOT (:Document)-[:HAS_TOPIC]->(t) DELETE t')
+}
+
+/** Removes the summary and the chunks of the documents, the relationships from those chunks and entities without a mention. */
 async function removeContent(tx: ManagedTransaction, paths: string[]) {
+  await removeSummary(tx, paths)
   const result = await tx.run(
     'MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk) WHERE d.path IN $paths RETURN c.id AS id', { paths })
   const ids = result.records.map(r => r.get('id'))
@@ -57,10 +66,37 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
     },
 
     async listFiles() {
-      const rows = await query<{ path: string; directory: string; status: 'indexed' | 'failed'; error: string | null; addedAt: string; hash: string }>(
-        `MATCH (d:Document) RETURN d.path AS path, d.directory AS directory, d.status AS status,
-           d.error AS error, d.addedAt AS addedAt, d.hash AS hash ORDER BY d.path`)
-      return rows.map(({ error, ...row }) => (error ? { ...row, error } : row))
+      const rows = await query<{ path: string; directory: string; status: 'indexed' | 'failed'; error: string | null; addedAt: string; hash: string; title: string | null; topics: string[] }>(
+        `MATCH (d:Document)
+         OPTIONAL MATCH (d)-[:HAS_TOPIC]->(t:Topic)
+         WITH d, t ORDER BY t.name
+         RETURN d.path AS path, d.directory AS directory, d.status AS status, d.error AS error,
+           d.addedAt AS addedAt, d.hash AS hash, d.title AS title, collect(t.name) AS topics ORDER BY path`)
+      return rows.map(({ error, title, ...row }) => ({ ...row, ...(error && { error }), ...(title && { title }) }))
+    },
+
+    async setSummary(path, { title, topics }) {
+      await write(async (tx) => {
+        await removeSummary(tx, [path])
+        await tx.run('MATCH (d:Document {path: $path}) SET d.title = $title', { path, title })
+        await tx.run(
+          `MATCH (d:Document {path: $path})
+           UNWIND $topics AS item
+           MERGE (t:Topic {normalizedName: item.key}) ON CREATE SET t.name = item.name
+           MERGE (d)-[:HAS_TOPIC]->(t)`,
+          { path, topics: topics.map(name => ({ name, key: normalizeName(name) })) })
+      })
+    },
+
+    async listTopics() {
+      return (await query<{ name: string }>('MATCH (t:Topic) RETURN t.name AS name ORDER BY name')).map(t => t.name)
+    },
+
+    async textStart(path, length) {
+      const rows = await query<{ text: string }>(
+        'MATCH (:Document {path: $path})-[:HAS_CHUNK]->(c:Chunk) RETURN c.text AS text ORDER BY c.position LIMIT $limit',
+        { path, limit: neo4j.int(10) })
+      return rows.map(r => r.text).join('\n').slice(0, length)
     },
 
     async replaceDocument(doc, chunks) {

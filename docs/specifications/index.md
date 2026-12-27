@@ -3,3 +3,4 @@
 - [Design: agentic RAG with a knowledge graph](2026-12-26-knowledge-graph-rag-design.md): scope, configuration, graph model, ingestion, agent and grounding.
 - [Page design](page-design.png): screen layout from the Stitch project "Knowledge Graph Chat". The data in the picture is an example.
 - [Design: Langfuse tracing](2026-12-27-langfuse-tracing-design.md): containers, trace structure, behavior and limits.
+- [Design: file titles and topics](2026-12-27-titles-and-topics-design.md): data, generation, file list and file view.

@@ -5,26 +5,55 @@ import FileIndex from '../../app/components/FileIndex.vue'
 import { expectAccessible } from './setup'
 
 const files = [
-  { path: '/home/me/docs/sub/a.md', directory: '/home/me/docs', status: 'indexed' as const, addedAt: '2026-12-26T10:00:00Z' },
-  { path: '/home/me/other/b.pdf', directory: '/home/me/other', status: 'failed' as const, error: 'No text found', addedAt: '2026-12-26T11:00:00Z' },
+  { path: '/home/me/docs/sub/a.md', directory: '/home/me/docs', status: 'indexed' as const, addedAt: '2026-12-26T10:00:00Z', title: 'Notes on engines', topics: ['Computing', 'History'] },
+  { path: '/home/me/other/b.pdf', directory: '/home/me/other', status: 'failed' as const, error: 'No text found', addedAt: '2026-12-26T11:00:00Z', topics: [] },
 ]
 const removeButton = () => screen.getByRole('button', { name: 'Remove selected' }) as HTMLButtonElement
 const setup = (remove = vi.fn(async (_paths: string[]) => true)) => ({ remove, ...render(FileIndex, { props: { files, remove, busy: false } }) })
 
-test('shows the file, folder and status of each row', async () => {
+test('shows only the title and status, and the file name without a title', async () => {
   const { container } = setup()
-  screen.getByText('sub/a.md')
-  screen.getByText('/home/me/other')
+  expect(screen.getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['', 'Title', 'Status'])
+  screen.getByRole('link', { name: 'Notes on engines' })
+  screen.getByRole('link', { name: 'b.pdf' })
   screen.getByText('indexed')
   screen.getByText('failed')
-  screen.getByText('No text found')
+  expect(screen.queryByRole('tooltip')).toBeNull()
   await expectAccessible(container)
+})
+
+test('opens the file in a new tab from its title', () => {
+  setup()
+  const link = screen.getByRole('link', { name: 'Notes on engines' })
+  expect(link.getAttribute('href')).toBe('/api/files/content?path=%2Fhome%2Fme%2Fdocs%2Fsub%2Fa.md')
+  expect(link.getAttribute('target')).toBe('_blank')
+})
+
+test('shows the other data while the pointer is on a title', async () => {
+  const { container } = setup()
+  const link = screen.getByRole('link', { name: 'Notes on engines' })
+  await userEvent.hover(link)
+  const panel = screen.getByRole('tooltip')
+  for (const text of ['sub/a.md', '/home/me/docs', 'Computing, History', new Date(files[0]!.addedAt).toLocaleString()]) {
+    expect(panel.textContent).toContain(text)
+  }
+  await expectAccessible(container)
+  await userEvent.unhover(link)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+test('shows the panel with the keyboard, with the error of a failed file, and Escape closes it', async () => {
+  setup()
+  screen.getByRole('link', { name: 'b.pdf' }).focus()
+  expect((await screen.findByRole('tooltip')).textContent).toContain('No text found')
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('tooltip')).toBeNull()
 })
 
 test('cannot remove without a selection or while busy', async () => {
   const { rerender } = setup()
   expect(removeButton().disabled).toBe(true)
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Select sub/a.md' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Notes on engines' }))
   expect(removeButton().disabled).toBe(false)
   await rerender({ busy: true })
   expect(removeButton().disabled).toBe(true)
@@ -43,7 +72,7 @@ test('removes the selected files after confirmation', async () => {
 test('sends nothing when the user refuses', async () => {
   vi.stubGlobal('confirm', () => false)
   const { remove, emitted } = setup()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Select sub/a.md' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Notes on engines' }))
   await userEvent.click(removeButton())
   expect(remove).not.toHaveBeenCalled()
   expect(emitted('removed')).toBeUndefined()
@@ -52,7 +81,7 @@ test('sends nothing when the user refuses', async () => {
 test('keeps the selection when the removal fails', async () => {
   vi.stubGlobal('confirm', () => true)
   const { emitted } = setup(vi.fn(async () => false))
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Select sub/a.md' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Notes on engines' }))
   await userEvent.click(removeButton())
   expect(emitted('removed')).toBeUndefined()
   expect(removeButton().disabled).toBe(false)

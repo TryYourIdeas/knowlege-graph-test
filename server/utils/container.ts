@@ -1,5 +1,6 @@
 import { extractGraph } from '../domain/extraction'
 import { createIngestionService } from '../domain/ingestion'
+import { summarizeDocument } from '../domain/summary'
 import { loadConfig } from '../infrastructure/config'
 import { createFileSource } from '../infrastructure/files'
 import { createLlmClient } from '../infrastructure/llm'
@@ -25,14 +26,18 @@ async function create() {
   if (config.langfuse) tracing ??= startTracing(config.langfuse)
   const tracer = tracing?.tracer
   const llm = createLlmClient(config.llm)
+  const files = createFileSource()
   const ingestion = createIngestionService({
     graph,
-    files: createFileSource(),
+    files,
     extract: text => extractGraph(llm, config.llm.ingestModel, text),
+    summarize: (text, topics) => summarizeDocument(llm, config.llm.ingestModel, text, topics),
     now: () => new Date().toISOString(),
     tracer,
   })
-  return { config, graph, llm, ingestion, tracer }
+  // Files that were added before titles existed get them now.
+  await ingestion.backfill().catch(error => console.error(error))
+  return { config, graph, files, llm, ingestion, tracer }
 }
 
 let container: ReturnType<typeof create> | undefined

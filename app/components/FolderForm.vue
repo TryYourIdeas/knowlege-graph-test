@@ -10,7 +10,7 @@ const progress = computed(() => props.job.total
   ? `Processing ${Math.min(props.job.done + 1, props.job.total)} of ${props.job.total} files`
   : 'Reading the folder')
 
-const STEPS = { reading: 'reading the file', extracting: 'extracting the graph', saving: 'saving to the graph' }
+const STEPS = { reading: 'reading the file', extracting: 'extracting the graph', saving: 'saving to the graph', describing: 'writing the title and topics' }
 const task = computed(() => {
   const current = props.job.current
   if (!current) return ''
@@ -41,7 +41,7 @@ function submit() {
       <p v-if="task" class="muted task">{{ task }}</p>
     </div>
     <ul v-if="job.failed.length" class="error">
-      <li v-for="file in job.failed" :key="file.path">{{ fileName(file.path) }}: {{ file.error }}</li>
+      <li v-for="(file, i) in job.failed" :key="i">{{ fileName(file.path) }}: {{ file.error }}</li>
     </ul>
   </div>
 </template>

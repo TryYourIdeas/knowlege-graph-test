@@ -23,12 +23,20 @@ test.afterAll(async () => {
 
 test('add two folders, ask, remove a file and ask again', async ({ page }) => {
   await page.goto('/')
-  for (const [i, file] of ['ada.md', 'grace.md'].entries()) {
+  const row = (title: string) => page.getByRole('link', { name: title })
+  for (const [i, title] of ['Notes about Ada', 'Notes about Grace'].entries()) {
     await page.getByLabel('Folder path').fill(dirs[i]!)
     await page.getByRole('button', { name: 'Add folder' }).click()
-    await expect(page.getByRole('cell', { name: file, exact: true })).toBeVisible()
+    await expect(row(title)).toBeVisible()
   }
-  await expect(page.getByRole('cell', { name: 'ada.md', exact: true })).toBeVisible()
+  await expect(row('Notes about Ada')).toBeVisible()
+
+  await row('Notes about Ada').hover()
+  await expect(page.getByRole('tooltip')).toContainText('ada.md')
+  await expect(page.getByRole('tooltip')).toContainText('Computing')
+  const [tab] = await Promise.all([page.waitForEvent('popup'), row('Notes about Ada').click()])
+  await expect(tab.locator('body')).toContainText('Ada Lovelace wrote notes.')
+  await tab.close()
 
   const ask = async () => {
     await page.getByLabel('Ask about your documents').fill('What did Ada write?')
@@ -40,10 +48,10 @@ test('add two folders, ask, remove a file and ask again', async ({ page }) => {
   await expect(page.getByText('not grounded')).toBeHidden()
 
   page.on('dialog', dialog => dialog.accept())
-  await page.getByRole('checkbox', { name: 'Select ada.md' }).check()
+  await page.getByRole('checkbox', { name: 'Select Notes about Ada' }).check()
   await page.getByRole('button', { name: 'Remove selected' }).click()
-  await expect(page.getByRole('cell', { name: 'ada.md', exact: true })).toBeHidden()
-  await expect(page.getByRole('cell', { name: 'grace.md', exact: true })).toBeVisible()
+  await expect(row('Notes about Ada')).toBeHidden()
+  await expect(row('Notes about Grace')).toBeVisible()
   await expect(page.locator('article')).toHaveCount(0)
 
   await ask()

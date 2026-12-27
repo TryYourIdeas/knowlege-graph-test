@@ -32,6 +32,17 @@ It also removes files that are not on the disk.
 A file with the status `failed` supplies no answers. Add the directory again to process it again.
 If content leaves the graph, the page clears the conversation.
 
+## The file list
+
+The list shows the title and the status of each file.
+
+- To see the file, folder, topics and date, put the pointer or the keyboard focus on a title.
+- To open the file in a new tab, select its title.
+
+The model writes the title and a maximum of 5 topics from the start of the file.
+For files that you added before this function, the application writes them after the next start.
+While it does this, you cannot add or remove files.
+
 ## Remove files
 
 > **CAUTION:** REMOVAL DELETES THE DATA OF THE SELECTED FILES FROM THE GRAPH. TO GET THE DATA BACK, ADD THE DIRECTORY AGAIN.

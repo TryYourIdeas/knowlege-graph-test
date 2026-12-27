@@ -13,12 +13,19 @@ export interface Extraction {
 
 export interface DocumentRef { path: string; directory: string; addedAt: string }
 
+export interface Summary { title: string; topics: string[] }
+
 export interface GraphRepository {
   init(): Promise<void>
   listFiles(): Promise<(FileEntry & { hash: string })[]>
   replaceDocument(doc: DocumentRef & { hash: string }, chunks: { chunk: Chunk; extraction: Extraction }[]): Promise<void>
   markFailed(doc: DocumentRef, error: string): Promise<void>
   removeDocuments(paths: string[]): Promise<void>
+  setSummary(path: string, summary: Summary): Promise<void>
+  /** All topics of all files. */
+  listTopics(): Promise<string[]>
+  /** The first characters of the stored text of a file. */
+  textStart(path: string, length: number): Promise<string>
   searchEntities(q: string, limit: number): Promise<{ name: string; type: string; descriptions: { text: string; chunkId: string }[] }[]>
   getRelationships(entity: string, limit: number): Promise<{ source: string; type: string; target: string; description: string; chunkId: string }[]>
   searchChunks(q: string, limit: number): Promise<{ id: string; path: string; snippet: string }[]>
@@ -41,4 +48,5 @@ export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
   scan(directory: string): Promise<{ directory: string; files: { path: string; hash: string }[] }>
   read(path: string): Promise<{ text: string; page?: number }[]>
+  original(path: string): Promise<Buffer>
 }

@@ -66,7 +66,40 @@ describe('neo4j graph', () => {
 
   test('markFailed records a new file', async () => {
     await graph.markFailed(doc('/d/new'), 'broken')
-    expect(await graph.listFiles()).toEqual([{ path: '/d/new', directory: '/d', status: 'failed', error: 'broken', addedAt: '2026-12-26T00:00:00Z', hash: '' }])
+    expect(await graph.listFiles()).toEqual([{ path: '/d/new', directory: '/d', status: 'failed', error: 'broken', addedAt: '2026-12-26T00:00:00Z', hash: '', topics: [] }])
+  })
+
+  const file = async (path: string) => (await graph.listFiles()).find(f => f.path === path)!
+
+  test('stores a title and topics, and keeps one node for each topic', async () => {
+    await addTwo()
+    await graph.setSummary('/d/a', { title: 'About Ada', topics: ['History', 'Computing'] })
+    await graph.setSummary('/d/b', { title: 'More Ada', topics: ['computing'] })
+    expect(await file('/d/a')).toMatchObject({ title: 'About Ada', topics: ['Computing', 'History'] })
+    expect(await file('/d/b')).toMatchObject({ title: 'More Ada', topics: ['Computing'] })
+    expect(await graph.listTopics()).toEqual(['Computing', 'History'])
+  })
+
+  test.each([
+    ['removal', () => graph.removeDocuments(['/d/a'])],
+    ['a new version', () => graph.replaceDocument(doc('/d/a', 'h2'), [])],
+    ['a failure', () => graph.markFailed(doc('/d/a'), 'broken')],
+  ])('drops the title and the unused topics of a file after %s', async (_name, change) => {
+    await addTwo()
+    await graph.setSummary('/d/a', { title: 'About Ada', topics: ['History', 'Computing'] })
+    await graph.setSummary('/d/b', { title: 'More Ada', topics: ['Computing'] })
+    await change()
+    expect((await file('/d/a'))?.title).toBeUndefined()
+    expect(await graph.listTopics()).toEqual(['Computing'])
+  })
+
+  test('gives the start of the stored text of a file', async () => {
+    await graph.replaceDocument(doc('/d/a'), [
+      { chunk: { id: 'a-1', position: 1, text: 'second' }, extraction: extraction([]) },
+      { chunk: { id: 'a-0', position: 0, text: 'first' }, extraction: extraction([]) },
+    ])
+    expect(await graph.textStart('/d/a', 100)).toBe('first\nsecond')
+    expect(await graph.textStart('/d/a', 7)).toBe('first\ns')
   })
 
   test('returns relationships, chunk hits and chunk text', async () => {
