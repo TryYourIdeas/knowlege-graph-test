@@ -3,6 +3,8 @@ export interface Config {
   neo4j: { uri: string; user: string; password: string }
   /** Without it, tracing is off. */
   langfuse?: { baseUrl: string; publicKey: string; secretKey: string }
+  /** The failure reports. They need Langfuse. */
+  reports?: { minutes: number; dir: string }
 }
 
 const REQUIRED = [
@@ -15,7 +17,11 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (missing.length) throw new Error(`Set these variables in .env: ${missing.join(', ')}`)
   const value = (name: typeof REQUIRED[number]) => env[name]!.trim()
   const [baseUrl, publicKey, secretKey] = ['LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY'].map(name => env[name]?.trim())
+  const minutes = Number(env.FAILURE_REPORT_MINUTES?.trim() || 60)
+  if (!(minutes >= 0)) throw new Error('FAILURE_REPORT_MINUTES must be a number of minutes, or 0')
+  const dir = env.FAILURE_REPORT_DIR?.trim() || 'docs/feedback/failures'
   return {
+    ...(baseUrl && publicKey && secretKey && minutes && { reports: { minutes, dir } }),
     ...(baseUrl && publicKey && secretKey && { langfuse: { baseUrl, publicKey, secretKey } }),
     llm: {
       // The SDK adds /v1 itself.

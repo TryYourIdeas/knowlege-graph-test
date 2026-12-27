@@ -79,6 +79,11 @@ The line above the question box shows the number of selected files. The answers 
 If no file is selected, the chat uses all files. Each question shows the number of files that it used.
 The model gets only the earlier questions and answers that used the same files.
 
+## Read the failure reports
+
+The reports need Langfuse. Each hour, the application writes a report to `docs/feedback/failures` if there are failures.
+The first report starts when the application starts. To change the interval, set `FAILURE_REPORT_MINUTES` in `.env`.
+
 ## See the graph
 
 Open `http://127.0.0.1:7474` and sign in with the values of `NEO4J_USER` and `NEO4J_PASSWORD`.

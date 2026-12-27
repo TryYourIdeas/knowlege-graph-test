@@ -170,6 +170,24 @@ describe('ingestion', () => {
     expect(service.state().current).toBeUndefined()
   })
 
+  test.each([
+    ['passages without graph data', { extract: async (text: string) => { if (text.includes('y')) throw new NoGraphError('refusal'); return nothing } }, '1 of 2 passages have no graph data.'],
+    ['a file without a title', { summarize: async () => { throw new Error('no tool call') } }, 'No title or topics: no tool call'],
+  ])('marks %s as a failure', async (_name, options, failure) => {
+    const { tracer, spans } = fakeTracer()
+    const { run } = setup({ disk: { '/a/b/x.md': `${'x'.repeat(1990)}\n\n${'y'.repeat(100)}` }, tracer, ...options })
+    await run()
+    expect(spans.map(s => s.failure)).toEqual([expect.stringContaining(failure)])
+  })
+
+  test('marks a file that stopped the application as a failure', async () => {
+    const { tracer, spans } = fakeTracer()
+    const { service } = setup({ disk: { '/a/b/x.md': 'x' }, queue: [{ path: '/a/b/x.md', starts: 3 }], tracer })
+    await service.resume()
+    await service.idle()
+    expect(spans.map(s => s.failure)).toEqual(['The application stopped 3 times during the import of this file'])
+  })
+
   test('records one span for each file that it processes', async () => {
     const { tracer, spans } = fakeTracer()
     const { run } = setup({
@@ -180,7 +198,7 @@ describe('ingestion', () => {
     })
     await run()
     expect(spans).toEqual([
-      { kind: 'span', name: 'ingest-file', input: '/a/b/bad.md', output: { error: 'boom' } },
+      { kind: 'span', name: 'ingest-file', input: '/a/b/bad.md', output: { error: 'boom' }, failure: 'boom' },
       { kind: 'span', name: 'ingest-file', input: '/a/b/good.md', output: { passages: 1, withoutGraphData: 0 } },
     ])
   })

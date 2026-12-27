@@ -71,7 +71,9 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
       const summary = await summarize(text, await graph.listTopics())
       await exclusive(() => graph.setSummary(path, summary))
     } catch (error) {
-      state.failed.push({ path, error: `No title or topics: ${message(error)}` })
+      const reason = `No title or topics: ${message(error)}`
+      state.failed.push({ path, error: reason })
+      return reason
     }
   }
 
@@ -85,14 +87,18 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
         const { results, missed } = await extractAll(path, chunks)
         state.current = { path, step: 'saving' }
         await exclusive(() => graph.replaceDocument({ ...doc, hash }, results))
-        if (missed) state.failed.push({ path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
-        await describe(path, chunks.map(chunk => chunk.text).join('\n').slice(0, SUMMARY_CHARS))
-        output({ passages: chunks.length, withoutGraphData: missed })
+        const problems = missed ? [`${missed} of ${chunks.length} passages have no graph data. Their text is searchable.`] : []
+        if (missed) state.failed.push({ path, error: problems[0]! })
+        const undescribed = await describe(path, chunks.map(chunk => chunk.text).join('\n').slice(0, SUMMARY_CHARS))
+        if (undescribed) problems.push(undescribed)
+        output({ passages: chunks.length, withoutGraphData: missed }, problems.join(' ') || undefined)
       } catch (error) {
         // The file stays in the queue and in the graph.
         if (error instanceof Unavailable) throw error
-        output({ error: message(error) })
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        const gone = (error as NodeJS.ErrnoException).code === 'ENOENT'
+        // A file that the user deleted is not a failure.
+        output({ error: message(error) }, gone ? undefined : message(error))
+        if (gone) {
           await exclusive(() => graph.removeDocuments([path]))
         } else {
           state.failed.push({ path, error: message(error) })
@@ -109,6 +115,7 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     if (item.starts >= MAX_STARTS) {
       const reason = `The application stopped ${MAX_STARTS} times during the import of this file`
       state.failed.push({ path: item.path, error: reason })
+      await tracer.span('span', 'ingest-file', item.path, async output => output({ error: reason }, reason))
       await exclusive(() => graph.markFailed({ path: item.path, directory: item.directory, addedAt: now() }, reason))
       if (indexed) state.revision++
     } else if (indexed?.hash !== item.hash) {
@@ -128,7 +135,10 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
   }
 
   async function describeFile(path: string) {
-    await tracer.span('span', 'describe-file', path, async () => describe(path, await graph.textStart(path, SUMMARY_CHARS)))
+    await tracer.span('span', 'describe-file', path, async (output) => {
+      const reason = await describe(path, await graph.textStart(path, SUMMARY_CHARS))
+      if (reason) output({ error: reason }, reason)
+    })
   }
 
   /** Processes the queue, then the files without a title. */

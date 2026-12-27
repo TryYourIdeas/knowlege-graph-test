@@ -29,12 +29,15 @@ export function fakeLlm(replies: Anthropic.Message[]) {
 
 /** Records each span with its input and its last output. */
 export function fakeTracer() {
-  const spans: { kind: string; name: string; input: unknown; output?: unknown }[] = []
+  const spans: { kind: string; name: string; input: unknown; output?: unknown; failure?: string }[] = []
   const tracer: Tracer = {
     span(kind, name, input, work) {
       const span: typeof spans[number] = { kind, name, input }
       spans.push(span)
-      return work((output) => { span.output = output })
+      return work((output, failure) => {
+        span.output = output
+        if (failure) span.failure = failure
+      })
     },
   }
   return { tracer, spans }

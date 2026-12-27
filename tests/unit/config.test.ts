@@ -26,3 +26,20 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...full, LLM_BASE_URL: 'http://h:1/v1/' }).llm.baseUrl).toBe('http://h:1')
   })
 })
+
+describe('failure reports', () => {
+  const langfuse = { LANGFUSE_BASE_URL: 'http://l:1', LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
+  test.each([
+    [{}, { minutes: 60, dir: 'docs/feedback/failures' }],
+    [{ FAILURE_REPORT_MINUTES: '5', FAILURE_REPORT_DIR: '/tmp/r' }, { minutes: 5, dir: '/tmp/r' }],
+    [{ FAILURE_REPORT_MINUTES: '0' }, undefined],
+  ])('reads %j', (env, reports) => {
+    expect(loadConfig({ ...full, ...langfuse, ...env }).reports).toEqual(reports)
+  })
+  test('are off without Langfuse', () => {
+    expect(loadConfig(full).reports).toBeUndefined()
+  })
+  test('rejects an interval that is not a number', () => {
+    expect(() => loadConfig({ ...full, ...langfuse, FAILURE_REPORT_MINUTES: 'x' })).toThrow('FAILURE_REPORT_MINUTES')
+  })
+})

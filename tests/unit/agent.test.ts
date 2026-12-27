@@ -50,7 +50,10 @@ describe('runAgent', () => {
     expect(spans).toEqual([
       { kind: 'span', name: 'chat', input: 'Who is Ada?', output: 'Ada wrote notes. [1]' },
       { kind: 'tool', name: 'search_chunks', input: { query: 'Ada' }, output: [{ id: 'x-0', path: '/d/a.md', snippet: 'Ada' }] },
-      { kind: 'tool', name: 'delete_all', input: {}, output: { error: 'The tool failed' } },
+      {
+        kind: 'tool', name: 'delete_all', input: {},
+        output: { error: 'The tool failed', detail: 'Unknown tool: delete_all' }, failure: 'The tool failed: Unknown tool: delete_all',
+      },
     ])
   })
 
@@ -74,6 +77,17 @@ describe('runAgent', () => {
     await runAgent({ llm, graph: spy, model: 'm', files }, [{ role: 'user', content: 'q' }], () => {})
     // Four tools and the read of the cited source.
     expect(seen).toEqual(Array(5).fill(scope))
+  })
+
+  test.each([
+    ['an answer that is not grounded', [answer('No idea.')], ['chat: The answer is not grounded']],
+    ['a failed tool', [reply([toolUse('nope', {})]), answer('Yes. [c:x-0]')], ['nope: The tool failed: Unknown tool: nope', 'chat: The answer is not grounded']],
+    ['a model that stops', [reply([], 'max_tokens')], ['chat: The model stopped without an answer (max_tokens)']],
+  ])('marks %s as a failure', async (_name, replies, failures) => {
+    const { tracer, spans } = fakeTracer()
+    const { llm } = fakeLlm(replies)
+    await runAgent({ llm, graph: {} as GraphRepository, model: 'm', tracer }, [{ role: 'user', content: 'q' }], () => {})
+    expect(spans.filter(s => s.failure).map(s => `${s.name}: ${s.failure}`).sort()).toEqual([...failures].sort())
   })
 
   test('keeps a bracketed number that a tool result contains', async () => {

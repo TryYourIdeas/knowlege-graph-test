@@ -4,7 +4,7 @@ import { ExportResultCode } from '@opentelemetry/core'
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace-base'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createLlmClient } from '../../server/infrastructure/llm'
-import { startTracing } from '../../server/infrastructure/tracing'
+import { startTracing, untraced } from '../../server/infrastructure/tracing'
 import { server } from '../e2e/fakeLlm'
 
 const spans: ReadableSpan[] = []
@@ -61,4 +61,23 @@ test('keeps the token counts and the output of a call with a long history', asyn
   expect(call!.droppedAttributesCount).toBe(0)
   expect(call!.attributes['llm.token_count.prompt']).toBe(1)
   expect(call!.attributes['output.value']).toBeDefined()
+})
+
+test('records a failure that the application reports', async () => {
+  spans.length = 0
+  await tracing.tracer.span('tool', 'search_chunks', 'q', async output => output({ error: 'x' }, 'The tool failed'))
+  await flush()
+  expect(spans[0]!.attributes['langfuse.observation.level']).toBe('ERROR')
+  expect(spans[0]!.attributes['langfuse.observation.status_message']).toBe('The tool failed')
+})
+
+// The report agent must not read its own calls as new traces.
+test('does not record the calls of an untraced client', async () => {
+  const llm = untraced(createLlmClient({ baseUrl, apiKey: 'k', ingestModel: 'i', searchModel: 's' }))
+  const params = { model: 'stand-in', max_tokens: 5, messages: [{ role: 'user' as const, content: 'hidden' }] }
+  spans.length = 0
+  await llm.create(params)
+  await llm.stream(params, () => {})
+  await flush()
+  expect(spans).toEqual([])
 })
