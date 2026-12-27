@@ -18,6 +18,9 @@ Only `tracing.ts` knows Langfuse. The domain records spans through the `Tracer` 
 
 Ingestion: directory, files, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
 
+Titles and topics: one call for each file to `LLM_INGEST_MODEL`, then `Topic` nodes in Neo4j.
+At the first request after a start, a job does this for the files without a title.
+
 Question: page, `POST /api/chat`, agent loop with `LLM_SEARCH_MODEL`, read-only tools, Neo4j.
 The answer goes back as one JSON object on each line.
 
@@ -34,6 +37,7 @@ The domain adds one `chat` span for each question and one `ingest-file` span for
 | `POST /api/folders` | Start the ingestion of a directory |
 | `GET /api/ingestion` | Read the progress |
 | `GET /api/files` | Read the file index |
+| `GET /api/files/content` | Open an indexed file |
 | `POST /api/files/remove` | Remove files from the graph |
 | `POST /api/chat` | Ask a question |
 
