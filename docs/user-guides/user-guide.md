@@ -68,6 +68,15 @@ The files on the disk do not change. The page clears the conversation.
 
 The label **not grounded** shows that the answer has no valid citation.
 
+## Limit the chat to some files
+
+1. Select the files in the table.
+2. Enter the question and select **Send**.
+
+The line above the question box shows the number of selected files. The answers then use only the passages of these files.
+If no file is selected, the chat uses all files. Each question shows the number of files that it used.
+The model gets only the earlier questions and answers that used the same files.
+
 ## See the graph
 
 Open `http://127.0.0.1:7474` and sign in with the values of `NEO4J_USER` and `NEO4J_PASSWORD`.

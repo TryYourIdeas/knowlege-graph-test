@@ -10,6 +10,8 @@ export interface Turn {
   done: boolean
   grounded: boolean
   error: string
+  /** The selected files at the time of the question. Empty means all files. */
+  files: string[]
 }
 
 async function* readLines(body: ReadableStream<Uint8Array>) {
@@ -41,18 +43,22 @@ export function useChat() {
   const pending = ref(false)
   let current: AbortController | undefined
 
-  const history = (): ChatMessage[] => turns.value
-    .filter(t => t.done && t.answer)
+  const sameFiles = (a: string[], b: string[]) => a.length === b.length && a.every(path => b.includes(path))
+
+  /** Only turns with the same files, so that facts of other files do not reach the model. */
+  const history = (files: string[]): ChatMessage[] => turns.value
+    .filter(t => t.done && t.answer && sameFiles(t.files, files))
     .flatMap(t => [{ role: 'user', content: t.question }, { role: 'assistant', content: t.answer }])
 
-  async function send(question: string) {
-    const messages: ChatMessage[] = [...history(), { role: 'user', content: question }]
-    const turn = reactive<Turn>({ question, steps: [], answer: '', sources: [], done: false, grounded: false, error: '' })
+  async function send(question: string, selected: string[] = []) {
+    const files = [...selected]
+    const messages: ChatMessage[] = [...history(files), { role: 'user', content: question }]
+    const turn = reactive<Turn>({ files, question, steps: [], answer: '', sources: [], done: false, grounded: false, error: '' })
     turns.value.push(turn)
     const controller = current = new AbortController()
     pending.value = true
     try {
-      const response = await request('/api/chat', { messages }, controller.signal)
+      const response = await request('/api/chat', { messages, files }, controller.signal)
       for await (const line of readLines(response.body!)) {
         if (controller.signal.aborted) return
         apply(turn, JSON.parse(line))

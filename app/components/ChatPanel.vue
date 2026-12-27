@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { useChat } from '../composables/useChat'
 
 /** A change of this value clears the conversation. */
-const props = defineProps<{ resetKey?: number }>()
+const props = defineProps<{ resetKey?: number; files?: string[] }>()
 const { turns, pending, send, clear } = useChat()
 const question = ref('')
 
@@ -13,8 +13,10 @@ function submit() {
   const text = question.value.trim()
   if (!text || pending.value) return
   question.value = ''
-  send(text)
+  send(text, props.files)
 }
+
+const count = (files: string[]) => (files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'All files')
 </script>
 
 <template>
@@ -22,7 +24,7 @@ function submit() {
     <div class="turns" aria-live="polite">
       <article v-for="(turn, i) in turns" :key="i">
         <div class="question">
-          <h3>Query</h3>
+          <h3>Query <span class="scope">{{ count(turn.files) }}</span></h3>
           <p>{{ turn.question }}</p>
         </div>
         <ul v-if="turn.steps.length" class="steps muted">
@@ -44,6 +46,9 @@ function submit() {
         <p v-else-if="!turn.done" class="muted">Working…</p>
       </article>
     </div>
+    <p v-if="files?.length" class="limit" role="status">
+      The chat is limited to {{ files.length }} selected file{{ files.length === 1 ? '' : 's' }}.
+    </p>
     <form class="row" @submit.prevent="submit">
       <input v-model="question" type="text" aria-label="Ask about your documents" placeholder="Ask about your documents" autocomplete="off">
       <button type="submit" class="primary" :disabled="pending">Send</button>

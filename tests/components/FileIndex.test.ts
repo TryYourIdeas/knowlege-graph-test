@@ -86,3 +86,9 @@ test('keeps the selection when the removal fails', async () => {
   expect(emitted('removed')).toBeUndefined()
   expect(removeButton().disabled).toBe(false)
 })
+
+test('gives the selected files to the page', async () => {
+  const { emitted } = setup()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select Notes on engines' }))
+  expect(emitted('update:selected').at(-1)).toEqual([[files[0]!.path]])
+})

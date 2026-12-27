@@ -122,6 +122,29 @@ describe('neo4j graph', () => {
     expect(await graph.nextPending()).toBeUndefined()
   })
 
+  test('gives only the data of the files in the scope', async () => {
+    await addTwo()
+    const only = ['/d/b']
+    const [ada] = await graph.searchEntities('ada', 10, only)
+    expect(ada!.descriptions.map(d => d.chunkId)).toEqual(['b-0'])
+    expect(await graph.searchEntities('carl', 10, only)).toEqual([])
+    // The relationship between Ada and Babbage comes from a.
+    expect(await graph.getRelationships('ada', 10, only)).toEqual([])
+    expect(await graph.getRelationships('ada', 10, ['/d/a'])).toHaveLength(1)
+    expect((await graph.searchChunks('Babbage', 5, only)).map(c => c.id)).toEqual(['b-0'])
+    expect((await graph.readChunks(['a-0', 'b-0'], only)).map(c => c.id)).toEqual(['b-0'])
+  })
+
+  // The limit must apply after the scope, or files outside it can hide the matches.
+  test('finds a match in the scope when other files have better matches', async () => {
+    for (const n of [1, 2, 3]) {
+      await graph.replaceDocument(doc(`/d/${n}`), [{ chunk: chunk(`${n}-0`, 'engine engine engine'), extraction: extraction([`Engine ${n}`]) }])
+    }
+    await graph.replaceDocument(doc('/d/z'), [{ chunk: chunk('z-0', 'a long passage that names the engine one time only'), extraction: extraction(['The other Engine of z']) }])
+    expect((await graph.searchChunks('engine', 1, ['/d/z'])).map(c => c.id)).toEqual(['z-0'])
+    expect((await graph.searchEntities('engine', 1, ['/d/z'])).map(e => e.name)).toEqual(['The other Engine of z'])
+  })
+
   test('returns relationships, chunk hits and chunk text', async () => {
     await addTwo()
     expect(await graph.getRelationships('ada', 10)).toEqual([{ source: 'Ada', type: 'knows', target: 'Babbage', description: 'd', chunkId: 'a-0' }])

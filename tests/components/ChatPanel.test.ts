@@ -99,3 +99,39 @@ test('shows an error when the stream ends without an answer', async () => {
   stream.close()
   await screen.findByRole('alert')
 })
+
+test('sends the selected files and says that the chat is limited to them', async () => {
+  const stream = stubStream()
+  const { container } = render(ChatPanel, { props: { files: ['/d/a.md', '/d/b.md'] } })
+  screen.getByText('The chat is limited to 2 selected files.')
+  await ask('x')
+  expect(JSON.parse(stream.fetch.mock.calls[0]![1].body as string).files).toEqual(['/d/a.md', '/d/b.md'])
+  await expectAccessible(container)
+})
+
+test('says nothing and sends no files without a selection', async () => {
+  const stream = stubStream()
+  render(ChatPanel, { props: { files: [] } })
+  expect(screen.queryByText(/limited to/)).toBeNull()
+  await ask('x')
+  expect(JSON.parse(stream.fetch.mock.calls[0]![1].body as string).files).toEqual([])
+})
+
+// Answers about other files must not reach the model.
+test('labels each answer with its files and sends only the history of the same selection', async () => {
+  const view = render(ChatPanel, { props: { files: [] as string[] } })
+  const turn = async (question: string, answer: string) => {
+    const stream = stubStream()
+    await ask(question)
+    stream.line({ type: 'done', answer, sources: [], grounded: false })
+    stream.close()
+    await screen.findByText(answer)
+    return JSON.parse(stream.fetch.mock.calls[0]![1].body as string).messages.map((m: { content: string }) => m.content)
+  }
+  await turn('about all', 'all answer')
+  await view.rerender({ files: ['/d/a'] })
+  expect(await turn('about a', 'a answer')).toEqual(['about a'])
+  await view.rerender({ files: [] })
+  expect(await turn('all again', 'second')).toEqual(['about all', 'all answer', 'all again'])
+  expect(screen.getAllByText(/^(All files|1 file)$/).map(e => e.textContent)).toEqual(['All files', '1 file', 'All files'])
+})

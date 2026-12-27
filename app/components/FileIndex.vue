@@ -4,7 +4,8 @@ import type { FileEntry } from '../../shared/types'
 
 const props = defineProps<{ files: FileEntry[]; busy: boolean; remove: (paths: string[]) => Promise<boolean> }>()
 const emit = defineEmits<{ removed: [] }>()
-const selected = ref<string[]>([])
+/** The page also uses the selection, to limit the chat. */
+const selected = defineModel<string[]>('selected', { default: () => [] })
 
 watch(() => props.files, (files) => {
   const paths = new Set(files.map(f => f.path))

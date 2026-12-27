@@ -54,6 +54,28 @@ describe('runAgent', () => {
     ])
   })
 
+  test.each([
+    [['/d/a.md'], ['/d/a.md']],
+    [[], undefined],
+    [undefined, undefined],
+  ])('gives the file scope %j to each graph query', async (files, scope) => {
+    const seen: unknown[] = []
+    const spy = {
+      searchEntities: async (_q: string, _n: number, paths?: string[]) => { seen.push(paths); return [] },
+      getRelationships: async (_e: string, _n: number, paths?: string[]) => { seen.push(paths); return [] },
+      searchChunks: async (_q: string, _n: number, paths?: string[]) => { seen.push(paths); return [] },
+      readChunks: async (ids: string[], paths?: string[]) => { seen.push(paths); return ids.map(id => ({ id, path: '/d/a.md', text: 't' })) },
+    } as unknown as GraphRepository
+    const calls = reply([
+      toolUse('search_entities', { query: 'x' }, '1'), toolUse('get_relationships', { entity: 'x' }, '2'),
+      toolUse('search_chunks', { query: 'x' }, '3'), toolUse('read_chunks', { ids: ['x-0'] }, '4'),
+    ])
+    const { llm } = fakeLlm([calls, answer('Yes. [c:x-0]')])
+    await runAgent({ llm, graph: spy, model: 'm', files }, [{ role: 'user', content: 'q' }], () => {})
+    // Four tools and the read of the cited source.
+    expect(seen).toEqual(Array(5).fill(scope))
+  })
+
   test('keeps a bracketed number that a tool result contains', async () => {
     const noted = { ...graph, searchChunks: async () => [{ id: 'x-0', path: '/d/a.md', snippet: 'See note [12].' }] } as GraphRepository
     const { llm } = fakeLlm([search(), answer('See note [12]. [c:x-0]')])

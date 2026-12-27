@@ -47,6 +47,7 @@ The domain adds one `chat` span for each question and one `ingest-file` span for
 
 The agent has four tools: `search_entities`, `get_relationships`, `search_chunks` and `read_chunks`.
 It makes a maximum of 10 model calls for each question. The last call has no tools.
+If the user selects files, each tool gives only data of these files. The queries apply this limit, not the model.
 
 ## Security
 
