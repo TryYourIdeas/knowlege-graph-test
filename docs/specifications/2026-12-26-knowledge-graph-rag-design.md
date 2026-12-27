@@ -40,7 +40,7 @@ The application reads all settings from the `.env` file. The repository contains
 
 | Variable | Function |
 | --- | --- |
-| `LLM_BASE_URL` | Address of an endpoint that supports the Anthropic Messages API |
+| `LLM_BASE_URL` | Address of an endpoint that supports the Anthropic Messages API, without `/v1` |
 | `LLM_API_KEY` | API key for the endpoint |
 | `LLM_INGEST_MODEL` | Model that extracts the graph. Example: `claude-haiku-5-5` |
 | `LLM_SEARCH_MODEL` | Model that runs the agent. Example: `claude-sonnet-5-6` |
