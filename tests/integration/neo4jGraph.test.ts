@@ -3,8 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { Chunk, Extraction } from '../../server/domain/ports'
 import { createNeo4jGraph } from '../../server/infrastructure/neo4jGraph'
 
-// Only the test database. The user's database is on port 7687.
-const cfg = { uri: 'bolt://localhost:7688', user: 'neo4j', password: 'test-password' }
+// Only the test database. The user's database is on port 7475.
+const cfg = { uri: 'bolt://localhost:7476', user: 'neo4j', password: 'test-password' }
 const graph = createNeo4jGraph(cfg)
 const driver = neo4j.driver(cfg.uri, neo4j.auth.basic(cfg.user, cfg.password))
 const count = async (query: string) =>

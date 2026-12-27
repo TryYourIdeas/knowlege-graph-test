@@ -45,4 +45,4 @@ createServer(async (req, res) => {
   if (body.stream) return stream(res, message)
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify(message))
-}).listen(Number(process.env.FAKE_LLM_PORT ?? 4010), '127.0.0.1')
+}).listen(Number(process.env.FAKE_LLM_PORT ?? 7160), '127.0.0.1')

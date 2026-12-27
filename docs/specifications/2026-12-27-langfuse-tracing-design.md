@@ -21,7 +21,7 @@ A build from the fork is slow, and the fork has no changes of its own.
 `docker-compose.yml` gets a `langfuse` profile with the web, worker, PostgreSQL, ClickHouse, Redis and MinIO services.
 The Langfuse images use release 4.106.0. The AI gateway is not included.
 
-Only the web page has a port on the host: `127.0.0.1:3100`. Port 3000 is in use.
+Only the web page has a port on the host: `127.0.0.1:7200`.
 Passwords and keys come from `.env`. The first start makes the organization, the project, the API keys and the user.
 
 ## Traces
