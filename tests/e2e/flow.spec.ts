@@ -47,6 +47,14 @@ test('add two folders, ask, remove a file and ask again', async ({ page }) => {
   await expect(page.locator('summary')).toContainText('ada.md')
   await expect(page.getByText('not grounded')).toBeHidden()
 
+  const filter = page.getByRole('searchbox', { name: 'Filter by title or topic' })
+  await filter.fill('grace')
+  await expect(row('Notes about Ada')).toBeHidden()
+  await expect(row('Notes about Grace')).toBeVisible()
+  await filter.fill('computing')
+  await expect(row('Notes about Ada')).toBeVisible()
+  await filter.fill('')
+
   // With only one file ticked, the chat does not find the other file.
   await page.getByRole('checkbox', { name: 'Select Notes about Grace' }).check()
   await expect(page.getByText('The chat is limited to 1 selected file.')).toBeVisible()

@@ -92,3 +92,45 @@ test('gives the selected files to the page', async () => {
   await userEvent.click(screen.getByRole('checkbox', { name: 'Select Notes on engines' }))
   expect(emitted('update:selected').at(-1)).toEqual([[files[0]!.path]])
 })
+
+const search = () => screen.getByRole('searchbox', { name: 'Filter by title or topic' })
+const titles = () => screen.queryAllByRole('link').map(l => l.textContent)
+
+test.each([
+  ['ENGINES', ['Notes on engines']],
+  ['histo', ['Notes on engines']],
+  ['b.pdf', ['b.pdf']],
+  ['  ', ['Notes on engines', 'b.pdf']],
+  // The path and the folder are not part of the filter.
+  ['other', []],
+])('filters by text in the title or a topic: %j', async (text, shown) => {
+  const { container } = setup()
+  await userEvent.type(search(), text)
+  expect(titles()).toEqual(shown)
+  if (!shown.length) screen.getByText('No file matches the filter.')
+  await expectAccessible(container)
+})
+
+test('keeps hidden files selected, and says so', async () => {
+  const confirm = vi.fn((_message: string) => false)
+  vi.stubGlobal('confirm', confirm)
+  const { emitted } = setup()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select b.pdf' }))
+  await userEvent.type(search(), 'engines')
+  screen.getByText('1 selected (1 hidden by the filter)')
+  expect(emitted('update:selected').at(-1)).toEqual([[files[1]!.path]])
+  await userEvent.click(removeButton())
+  expect(confirm.mock.calls[0]![0]).toContain('1 of them is hidden by the filter.')
+})
+
+test('selects and clears only the files that the filter shows', async () => {
+  const { emitted } = setup()
+  const all = () => screen.getByRole('checkbox', { name: 'Select all files' })
+  const selection = () => emitted('update:selected').at(-1)![0]
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select b.pdf' }))
+  await userEvent.type(search(), 'engines')
+  await userEvent.click(all())
+  expect(selection()).toEqual([files[1]!.path, files[0]!.path])
+  await userEvent.click(all())
+  expect(selection()).toEqual([files[1]!.path])
+})

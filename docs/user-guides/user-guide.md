@@ -44,6 +44,8 @@ If content leaves the graph, the page clears the conversation.
 
 The list shows the title and the status of each file.
 
+- To find files, type text in **Filter by title or topic**. The list shows the files that have the text in the title or in a topic.
+- Files that the filter hides stay selected. The check box in the header changes only the files that you see.
 - To see the file, folder, topics and date, put the pointer or the keyboard focus on a title.
 - To open the file in a new tab, select its title.
 
