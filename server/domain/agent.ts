@@ -98,6 +98,7 @@ async function answerQuestion(
     { model, max_tokens: 8000, system: SYSTEM, tools: TOOLS.map(t => t.definition) },
     messages,
     runTool,
+    'After each statement, cite its source in the form [c:<chunk id>].',
   )
   if ('text' in outcome) return finish(outcome.text)
   emit({ type: 'error', message: outcome.failure })

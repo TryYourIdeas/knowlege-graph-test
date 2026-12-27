@@ -119,9 +119,10 @@ describe('runAgent', () => {
     expect(last.messages).toHaveLength(1)
     const text = last.messages[0]!.content as string
     expect(last.messages[0]!.role).toBe('user')
-    expect(text).toContain('Question: Who is Ada?\nAnswer: A writer.\nQuestion: What did she write?')
+    expect(text).toContain('Question: Who is Ada?\nAnswer: A writer.\n\nResults of the searches:')
     expect(text.match(/search_chunks \{"query":"Ada"\}: \[\{"id":"x-0"/g)).toHaveLength(9)
-    expect(text).toMatch(/Answer the last question now/)
+    // A small model answers what it reads last. The question must not be before the long results.
+    expect(text).toMatch(/You cannot search any more\..*\[c:<chunk id>\]\.\n\nQuestion: What did she write\?$/)
     expect(done).toMatchObject({ grounded: true })
   })
 
