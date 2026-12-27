@@ -2,6 +2,25 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 
 const MAX_CALLS = 10
+const ANSWER_NOW = 'You cannot search any more. Answer the last question now from these results. Say what they do not show.'
+
+/** Puts the conversation and all tool results in one message that has no tool blocks. */
+function plainRequest(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const said: string[] = []
+  const found: string[] = []
+  const uses = new Map<string, string>()
+  for (const { role, content } of messages) {
+    if (typeof content === 'string') {
+      said.push(`${role === 'user' ? 'Question' : 'Answer'}: ${content}`)
+      continue
+    }
+    for (const block of content) {
+      if (block.type === 'tool_use') uses.set(block.id, `${block.name} ${JSON.stringify(block.input)}`)
+      if (block.type === 'tool_result') found.push(`${uses.get(block.tool_use_id)}: ${String(block.content)}`)
+    }
+  }
+  return [{ role: 'user', content: [said.join('\n'), 'Results of the searches:', found.join('\n'), ANSWER_NOW].join('\n\n') }]
+}
 
 /** A tool that an agent can use. `context` gives the tool what it can access. */
 export function defineTool<S extends z.ZodType, C, R>(
@@ -13,7 +32,10 @@ export function defineTool<S extends z.ZodType, C, R>(
   }
 }
 
-/** Calls the model and runs its tools until it gives an answer. The last call must not use tools. */
+/**
+ * Calls the model and runs its tools until it gives an answer. The last call is a plain request without tools,
+ * because some model servers ignore `tool_choice: none`.
+ */
 export async function runToolLoop(
   call: (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>,
   params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'messages' | 'tool_choice'>,
@@ -21,7 +43,10 @@ export async function runToolLoop(
   runTool: (use: Anthropic.ToolUseBlock) => Promise<Anthropic.ToolResultBlockParam>,
 ): Promise<{ text: string } | { failure: string }> {
   for (let n = 1; ; n++) {
-    const response = await call({ ...params, tool_choice: { type: n === MAX_CALLS ? 'none' : 'auto' }, messages })
+    const { tools, ...plain } = params
+    const response = await call(n === MAX_CALLS
+      ? { ...plain, messages: plainRequest(messages) }
+      : { ...plain, tools, tool_choice: { type: 'auto' }, messages })
     if (response.stop_reason === 'end_turn') {
       return { text: response.content.map(b => (b.type === 'text' ? b.text : '')).join('') }
     }
