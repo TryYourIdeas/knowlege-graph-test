@@ -23,6 +23,8 @@ If you use `llama-server`, start it with the `--jinja` option. Tool calls need t
 2. Select **Add folder**.
 3. Wait until the progress bar goes away.
 
+The line below the progress bar shows the current file and step. During extraction, it also shows the number of completed passages.
+
 The application reads `.md`, `.txt` and `.pdf` files with text, with a maximum of 20 MB each.
 If you add the same directory again, the application reads only new and changed files.
 It also removes files that are not on the disk.

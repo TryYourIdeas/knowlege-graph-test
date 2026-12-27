@@ -10,6 +10,15 @@ const progress = computed(() => props.job.total
   ? `Processing ${Math.min(props.job.done + 1, props.job.total)} of ${props.job.total} files`
   : 'Reading the folder')
 
+const STEPS = { reading: 'reading the file', extracting: 'extracting the graph', saving: 'saving to the graph' }
+const task = computed(() => {
+  const current = props.job.current
+  if (!current) return ''
+  const passages = current.passages ? `, ${current.passages.done} of ${current.passages.total} passages` : ''
+  return `${fileName(current.path)}: ${STEPS[current.step]}${passages}`
+})
+const fileName = (path: string) => path.split('/').pop()
+
 function submit() {
   if (directory.value.trim()) emit('add', directory.value.trim())
 }
@@ -29,9 +38,10 @@ function submit() {
     <div v-if="job.running">
       <p id="progress-text">{{ progress }}</p>
       <progress aria-labelledby="progress-text" :max="job.total || undefined" :value="job.total ? job.done : undefined" />
+      <p v-if="task" class="muted task">{{ task }}</p>
     </div>
     <ul v-if="job.failed.length" class="error">
-      <li v-for="file in job.failed" :key="file.path">{{ file.path.split('/').pop() }}: {{ file.error }}</li>
+      <li v-for="file in job.failed" :key="file.path">{{ fileName(file.path) }}: {{ file.error }}</li>
     </ul>
   </div>
 </template>

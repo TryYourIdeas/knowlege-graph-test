@@ -24,6 +24,17 @@ test('shows progress and is disabled while a job runs', async () => {
   await expectAccessible(container)
 })
 
+test.each([
+  [{ path: '/d/sub/report.pdf', step: 'reading' as const }, 'report.pdf: reading the file'],
+  [{ path: '/d/report.pdf', step: 'extracting' as const, passages: { done: 12, total: 40 } }, 'report.pdf: extracting the graph, 12 of 40 passages'],
+  [{ path: '/d/report.pdf', step: 'saving' as const }, 'report.pdf: saving to the graph'],
+])('shows the current task below the progress bar: %j', async (current, text) => {
+  const { container } = render(FolderForm, { props: { job: { ...idle, running: true, total: 8, current } } })
+  const bar = screen.getByRole('progressbar')
+  expect(bar.compareDocumentPosition(screen.getByText(text))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  await expectAccessible(container)
+})
+
 test('shows the server error and the job error', () => {
   render(FolderForm, { props: { job: { ...idle, error: 'EACCES: permission denied' }, error: 'Directory not found: /x' } })
   expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual(['Directory not found: /x', 'EACCES: permission denied'])

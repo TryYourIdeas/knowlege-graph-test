@@ -10,12 +10,14 @@ function setup(options: {
   disk?: Record<string, string>
   extract?: (text: string) => Promise<Extraction>
   scanError?: Error
+  onRead?: () => void
+  onSave?: () => void
 } = {}) {
   const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[] }
   const disk = options.disk ?? {}
   const graph = {
     listFiles: async () => (options.indexed ?? []).map(f => ({ directory: '/a/b', addedAt: 'then', status: 'indexed' as const, ...f })),
-    replaceDocument: async (doc: { path: string }) => { calls.replaced.push(doc.path) },
+    replaceDocument: async (doc: { path: string }) => { options.onSave?.(); calls.replaced.push(doc.path) },
     markFailed: async (doc: { path: string }, error: string) => { calls.failed.push([doc.path, error]) },
     removeDocuments: async (paths: string[]) => { calls.removed.push(...paths) },
   } as unknown as GraphRepository
@@ -24,7 +26,7 @@ function setup(options: {
       if (options.scanError) throw options.scanError
       return { directory, files: Object.keys(disk).map(path => ({ path, hash: `hash:${disk[path]}` })) }
     },
-    read: async path => [{ text: disk[path]! }],
+    read: async (path) => { options.onRead?.(); return [{ text: disk[path]! }] },
   }
   const service = createIngestionService({
     graph,
@@ -104,6 +106,27 @@ describe('ingestion', () => {
     expect(service.state().revision).toBe(1)
     await service.remove(['/a/b/other.md'])
     expect(service.state().revision).toBe(2)
+  })
+
+  test('reports the file, the step and the passage count while it works', async () => {
+    const seen: unknown[] = []
+    const snapshot = () => { seen.push(structuredClone(service.state().current)) }
+    const { run, service } = setup({
+      disk: { '/a/b/x.md': 'word '.repeat(2000) },
+      onRead: snapshot,
+      onSave: snapshot,
+      extract: async () => { snapshot(); return nothing },
+    })
+    await run()
+    const path = '/a/b/x.md'
+    const total = seen.length - 2
+    expect(total).toBeGreaterThan(4)
+    expect(seen[0]).toEqual({ path, step: 'reading' })
+    expect(seen[1]).toEqual({ path, step: 'extracting', passages: { done: 0, total } })
+    // The fifth passage starts after the first four are done.
+    expect(seen[5]).toEqual({ path, step: 'extracting', passages: { done: 4, total } })
+    expect(seen.at(-1)).toEqual({ path, step: 'saving' })
+    expect(service.state().current).toBeUndefined()
   })
 
   test('removes nothing when the scan fails', async () => {

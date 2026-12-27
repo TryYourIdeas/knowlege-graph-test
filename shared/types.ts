@@ -6,11 +6,19 @@ export interface FileEntry {
   addedAt: string
 }
 
+/** What the job does now with one file. */
+export interface CurrentTask {
+  path: string
+  step: 'reading' | 'extracting' | 'saving'
+  passages?: { done: number; total: number }
+}
+
 export interface JobState {
   running: boolean
   directory?: string
   total: number
   done: number
+  current?: CurrentTask
   failed: { path: string; error: string }[]
   error?: string
   /** Increases when content leaves the graph. The page then clears the chat. */
