@@ -1,0 +1,163 @@
+import neo4j, { type ManagedTransaction } from 'neo4j-driver'
+import type { GraphRepository } from '../domain/ports'
+import { normalizeName } from '../domain/text'
+import type { Config } from './config'
+
+const SCHEMA = [
+  'CREATE CONSTRAINT document_path IF NOT EXISTS FOR (d:Document) REQUIRE d.path IS UNIQUE',
+  'CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (c:Chunk) REQUIRE c.id IS UNIQUE',
+  'CREATE CONSTRAINT entity_key IF NOT EXISTS FOR (e:Entity) REQUIRE (e.normalizedName, e.type) IS UNIQUE',
+  'CREATE FULLTEXT INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON EACH [e.name]',
+  'CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]',
+]
+
+/** Quotes each word, so that no character or operator of the Lucene syntax has an effect. */
+function luceneQuery(q: string): string {
+  return (q.match(/[\p{L}\p{N}]+/gu) ?? []).map(word => `"${word}"`).join(' ')
+}
+
+/** Removes the chunks of the documents, the relationships from those chunks and entities without a mention. */
+async function removeContent(tx: ManagedTransaction, paths: string[]) {
+  const result = await tx.run(
+    'MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk) WHERE d.path IN $paths RETURN c.id AS id', { paths })
+  const ids = result.records.map(r => r.get('id'))
+  if (!ids.length) return
+  const mentioned = await tx.run(
+    'MATCH (c:Chunk)-[:MENTIONS]->(e:Entity) WHERE c.id IN $ids RETURN DISTINCT elementId(e) AS id', { ids })
+  await tx.run('MATCH (:Entity)-[r:RELATES_TO]->(:Entity) WHERE r.chunkId IN $ids DELETE r', { ids })
+  await tx.run('MATCH (c:Chunk) WHERE c.id IN $ids DETACH DELETE c', { ids })
+  await tx.run(
+    'MATCH (e:Entity) WHERE elementId(e) IN $entities AND NOT (:Chunk)-[:MENTIONS]->(e) DETACH DELETE e',
+    { entities: mentioned.records.map(r => r.get('id')) })
+}
+
+export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { close(): Promise<void> } {
+  const driver = neo4j.driver(cfg.uri, neo4j.auth.basic(cfg.user, cfg.password), { disableLosslessIntegers: true })
+
+  async function query<T>(cypher: string, params: Record<string, unknown> = {}): Promise<T[]> {
+    const { records } = await driver.executeQuery(cypher, params)
+    return records.map(r => r.toObject() as T)
+  }
+
+  async function write(work: (tx: ManagedTransaction) => Promise<unknown>) {
+    const session = driver.session()
+    try {
+      await session.executeWrite(work)
+    } finally {
+      await session.close()
+    }
+  }
+
+  return {
+    close: () => driver.close(),
+
+    async init() {
+      for (const statement of SCHEMA) await query(statement)
+      await query('CALL db.awaitIndexes(60)')
+    },
+
+    async listFiles() {
+      const rows = await query<{ path: string; directory: string; status: 'indexed' | 'failed'; error: string | null; addedAt: string; hash: string }>(
+        `MATCH (d:Document) RETURN d.path AS path, d.directory AS directory, d.status AS status,
+           d.error AS error, d.addedAt AS addedAt, d.hash AS hash ORDER BY d.path`)
+      return rows.map(({ error, ...row }) => (error ? { ...row, error } : row))
+    },
+
+    async replaceDocument(doc, chunks) {
+      await write(async (tx) => {
+        await removeContent(tx, [doc.path])
+        await tx.run(
+          `MERGE (d:Document {path: $path})
+           SET d.directory = $directory, d.hash = $hash, d.addedAt = $addedAt, d.status = 'indexed', d.error = null`,
+          { ...doc })
+        for (const { chunk, extraction } of chunks) {
+          await tx.run(
+            `MATCH (d:Document {path: $path})
+             CREATE (d)-[:HAS_CHUNK]->(:Chunk {id: $id, position: $position, text: $text, page: $page})`,
+            { path: doc.path, id: chunk.id, position: neo4j.int(chunk.position), text: chunk.text, page: chunk.page == null ? null : neo4j.int(chunk.page) })
+          // A name can have more than one type in one passage. Relationships use the first.
+          const keys = new Map<string, string>()
+          const entities = extraction.entities.map((e) => {
+            const key = normalizeName(e.name)
+            if (!keys.has(key)) keys.set(key, e.type)
+            return { ...e, key }
+          })
+          await tx.run(
+            `MATCH (c:Chunk {id: $id})
+             UNWIND $entities AS item
+             MERGE (e:Entity {normalizedName: item.key, type: item.type}) ON CREATE SET e.name = item.name
+             MERGE (c)-[m:MENTIONS]->(e) SET m.description = item.description`,
+            { id: chunk.id, entities })
+          const relationships = extraction.relationships.map((r) => {
+            const source = normalizeName(r.source)
+            const target = normalizeName(r.target)
+            return { source, sourceType: keys.get(source)!, target, targetType: keys.get(target)!, type: r.type, description: r.description }
+          })
+          await tx.run(
+            `UNWIND $relationships AS item
+             MATCH (s:Entity {normalizedName: item.source, type: item.sourceType})
+             MATCH (t:Entity {normalizedName: item.target, type: item.targetType})
+             MERGE (s)-[r:RELATES_TO {type: item.type, chunkId: $id}]->(t) SET r.description = item.description`,
+            { id: chunk.id, relationships })
+        }
+      })
+    },
+
+    async markFailed(doc, error) {
+      // The file changed, so its old content must not supply answers.
+      await write(async (tx) => {
+        await removeContent(tx, [doc.path])
+        await tx.run(
+          `MERGE (d:Document {path: $path})
+           SET d.directory = $directory, d.hash = '', d.addedAt = $addedAt, d.status = 'failed', d.error = $error`,
+          { ...doc, error })
+      })
+    },
+
+    async removeDocuments(paths) {
+      await write(async (tx) => {
+        await removeContent(tx, paths)
+        await tx.run('MATCH (d:Document) WHERE d.path IN $paths DETACH DELETE d', { paths })
+      })
+    },
+
+    async searchEntities(q, limit) {
+      const search = luceneQuery(q)
+      if (!search) return []
+      return query(
+        `CALL db.index.fulltext.queryNodes('entity_name', $search) YIELD node AS e, score
+         WITH e, score ORDER BY score DESC LIMIT $limit
+         MATCH (c:Chunk)-[m:MENTIONS]->(e)
+         WITH e, score, collect({text: m.description, chunkId: c.id})[..5] AS descriptions
+         RETURN e.name AS name, e.type AS type, descriptions ORDER BY score DESC`,
+        { search, limit: neo4j.int(limit) })
+    },
+
+    async getRelationships(entity, limit) {
+      return query(
+        `MATCH (s:Entity)-[r:RELATES_TO]->(t:Entity)
+         WHERE s.normalizedName = $name OR t.normalizedName = $name
+         RETURN s.name AS source, r.type AS type, t.name AS target, r.description AS description, r.chunkId AS chunkId
+         LIMIT $limit`,
+        { name: normalizeName(entity), limit: neo4j.int(limit) })
+    },
+
+    async searchChunks(q, limit) {
+      const search = luceneQuery(q)
+      if (!search) return []
+      return query(
+        `CALL db.index.fulltext.queryNodes('chunk_text', $search) YIELD node AS c, score
+         MATCH (d:Document)-[:HAS_CHUNK]->(c)
+         RETURN c.id AS id, d.path AS path, left(c.text, 300) AS snippet ORDER BY score DESC LIMIT $limit`,
+        { search, limit: neo4j.int(limit) })
+    },
+
+    async readChunks(ids) {
+      const rows = await query<{ id: string; path: string; page: number | null; text: string }>(
+        `MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk) WHERE c.id IN $ids
+         RETURN c.id AS id, d.path AS path, c.page AS page, c.text AS text`,
+        { ids })
+      return rows.map(({ page, ...row }) => (page == null ? row : { ...row, page }))
+    },
+  }
+}

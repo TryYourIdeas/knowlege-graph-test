@@ -1,0 +1,116 @@
+import type { JobState } from '../../shared/types'
+import { NoGraphError } from './extraction'
+import { createJobLock } from './jobs'
+import type { Chunk, Extraction, FileSource, GraphRepository } from './ports'
+import { chunkPages } from './text'
+
+export { BusyError } from './jobs'
+
+export class DirectoryError extends Error {}
+
+const CONCURRENT_CHUNKS = 4
+
+interface Deps {
+  graph: GraphRepository
+  files: FileSource
+  extract: (text: string) => Promise<Extraction>
+  now: () => string
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+export function createIngestionService({ graph, files, extract, now }: Deps) {
+  const acquire = createJobLock()
+  let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
+  let job = Promise.resolve()
+
+  /** A passage without graph data stays searchable. A file where all passages fail is a failed file. */
+  async function extractAll(chunks: Chunk[]) {
+    const results: { chunk: Chunk; extraction: Extraction }[] = []
+    const errors: NoGraphError[] = []
+    async function one(chunk: Chunk) {
+      try {
+        return { chunk, extraction: await extract(chunk.text) }
+      } catch (error) {
+        if (!(error instanceof NoGraphError)) throw error
+        errors.push(error)
+        return { chunk, extraction: { entities: [], relationships: [] } }
+      }
+    }
+    for (let i = 0; i < chunks.length; i += CONCURRENT_CHUNKS) {
+      results.push(...await Promise.all(chunks.slice(i, i + CONCURRENT_CHUNKS).map(one)))
+    }
+    if (errors.length === chunks.length) throw errors[0]
+    return { results, missed: errors.length }
+  }
+
+  async function indexFile(directory: string, file: { path: string; hash: string }, known: boolean) {
+    const doc = { path: file.path, directory, addedAt: now() }
+    try {
+      const chunks = chunkPages(file.path, await files.read(file.path))
+      if (!chunks.length) throw new Error('No text found (scanned PDF?)')
+      const { results, missed } = await extractAll(chunks)
+      await graph.replaceDocument({ ...doc, hash: file.hash }, results)
+      if (missed) state.failed.push({ path: file.path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
+    } catch (error) {
+      state.failed.push({ path: file.path, error: message(error) })
+      await graph.markFailed(doc, message(error))
+    }
+    // Old content of this file is gone now.
+    if (known) state.revision++
+  }
+
+  async function ingest(directory: string, found: { path: string; hash: string }[]) {
+    const indexed = await graph.listFiles()
+    const onDisk = new Set(found.map(f => f.path))
+    const prefix = directory.endsWith('/') ? directory : `${directory}/`
+    const gone = indexed.filter(f => f.path.startsWith(prefix) && !onDisk.has(f.path)).map(f => f.path)
+    if (gone.length) {
+      await graph.removeDocuments(gone)
+      state.revision++
+    }
+
+    const unchanged = new Set(indexed.filter(f => f.status === 'indexed').map(f => `${f.path}\n${f.hash}`))
+    const changed = found.filter(f => !unchanged.has(`${f.path}\n${f.hash}`))
+    const known = new Set(indexed.filter(f => f.status === 'indexed').map(f => f.path))
+    state.total = changed.length
+    for (const file of changed) {
+      await indexFile(directory, file, known.has(file.path))
+      state.done++
+    }
+  }
+
+  return {
+    state: (): JobState => state,
+
+    /** Resolves when the running job ends. */
+    idle: () => job,
+
+    async start(input: string) {
+      const release = acquire()
+      state = { running: true, total: 0, done: 0, failed: [], revision: state.revision }
+      try {
+        const { directory, files: found } = await files.scan(input)
+        state.directory = directory
+        job = ingest(directory, found)
+          .catch((error) => { state.error = message(error) })
+          .finally(() => { state.running = false; release() })
+      } catch (error) {
+        state.running = false
+        state.error = message(error)
+        release()
+        throw error
+      }
+    },
+
+    async remove(paths: string[]) {
+      const release = acquire()
+      try {
+        await graph.removeDocuments(paths)
+        state.revision++
+      } finally {
+        release()
+      }
+    },
+  }
+}

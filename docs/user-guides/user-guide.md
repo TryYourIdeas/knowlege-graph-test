@@ -1,0 +1,67 @@
+# Installation and operation
+
+## Necessary items
+
+- Node.js 22.18 or later
+- Docker with Docker Compose
+- An endpoint that supports the Anthropic Messages API with tool calls
+
+## Installation
+
+1. Install the packages: `npm install`.
+2. Copy `.env.example` to `.env`.
+3. Set the values in `.env`. Set `LLM_BASE_URL` without `/v1`.
+4. Start the database: `docker compose up -d neo4j`.
+5. Start the application: `npm run dev`.
+6. Open `http://127.0.0.1:3000`.
+
+If you use `llama-server`, start it with the `--jinja` option. Tool calls need this option.
+
+## Add documents
+
+1. Enter the absolute path of a directory.
+2. Select **Add folder**.
+3. Wait until the progress bar goes away.
+
+The application reads `.md`, `.txt` and `.pdf` files with text, with a maximum of 20 MB each.
+If you add the same directory again, the application reads only new and changed files.
+It also removes files that are not on the disk.
+
+A file with the status `failed` supplies no answers. Add the directory again to process it again.
+If content leaves the graph, the page clears the conversation.
+
+## Remove files
+
+> **CAUTION:** REMOVAL DELETES THE DATA OF THE SELECTED FILES FROM THE GRAPH. TO GET THE DATA BACK, ADD THE DIRECTORY AGAIN.
+
+1. Select the files in the table.
+2. Select **Remove selected**.
+3. Select **OK** to agree.
+
+The files on the disk do not change. The page clears the conversation.
+
+## Ask questions
+
+1. Enter the question and select **Send**.
+2. Open an item below **Sources** to read the passage.
+
+The label **not grounded** shows that the answer has no valid citation.
+
+## See the graph
+
+Open `http://127.0.0.1:7474` and sign in with the values of `NEO4J_USER` and `NEO4J_PASSWORD`.
+
+The database keeps the first password that it gets. A change of `.env` does not change it.
+
+## Tests
+
+| Command | Function |
+| --- | --- |
+| `npm test` | Unit and component tests |
+| `docker compose --profile test up -d --wait neo4j-test` | Start the test database |
+| `npm run test:integration` | Tests of the Neo4j queries |
+| `npx playwright install chromium` | Install the test browser |
+| `npm run test:e2e` | Full flow with a stand-in LLM |
+| `npm run typecheck` | Examine the types |
+
+The integration and end-to-end tests delete all data in the test database only.

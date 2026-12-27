@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { JobState } from '../../shared/types'
+
+const props = defineProps<{ job: JobState; error?: string }>()
+const emit = defineEmits<{ add: [directory: string] }>()
+const directory = ref('')
+
+const progress = computed(() => props.job.total
+  ? `Processing ${Math.min(props.job.done + 1, props.job.total)} of ${props.job.total} files`
+  : 'Reading the folder')
+
+function submit() {
+  if (directory.value.trim()) emit('add', directory.value.trim())
+}
+</script>
+
+<template>
+  <div class="folder-form">
+    <form @submit.prevent="submit">
+      <label for="folder">Folder path</label>
+      <div class="row">
+        <input id="folder" v-model="directory" type="text" placeholder="/home/me/documents" autocomplete="off">
+        <button type="submit" class="primary" :disabled="job.running">Add folder</button>
+      </div>
+    </form>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="job.error" role="alert" class="error">{{ job.error }}</p>
+    <div v-if="job.running">
+      <p id="progress-text">{{ progress }}</p>
+      <progress aria-labelledby="progress-text" :max="job.total || undefined" :value="job.total ? job.done : undefined" />
+    </div>
+    <ul v-if="job.failed.length" class="error">
+      <li v-for="file in job.failed" :key="file.path">{{ file.path.split('/').pop() }}: {{ file.error }}</li>
+    </ul>
+  </div>
+</template>

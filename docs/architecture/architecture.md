@@ -1,0 +1,49 @@
+# Architecture
+
+## Layers
+
+| Directory | Contents |
+| --- | --- |
+| `server/domain` | Ingestion, extraction, agent and grounding. It depends only on the interfaces in `ports.ts`. |
+| `server/infrastructure` | Neo4j, the Anthropic SDK, the file system and the configuration |
+| `server/api` | Thin routes that examine input and call the domain |
+| `server/utils` | `container.ts` connects the adapters to the domain |
+| `app` | Page, components and composables |
+| `shared` | Types that the page and the server use |
+
+Only `neo4jGraph.ts` contains Cypher queries. Only `llm.ts` creates the SDK client.
+
+## Data flow
+
+Ingestion: directory, files, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
+
+Question: page, `POST /api/chat`, agent loop with `LLM_SEARCH_MODEL`, read-only tools, Neo4j.
+The answer goes back as one JSON object on each line.
+
+## Server routes
+
+| Route | Function |
+| --- | --- |
+| `POST /api/folders` | Start the ingestion of a directory |
+| `GET /api/ingestion` | Read the progress |
+| `GET /api/files` | Read the file index |
+| `POST /api/files/remove` | Remove files from the graph |
+| `POST /api/chat` | Ask a question |
+
+## Agent
+
+The agent has four tools: `search_entities`, `get_relationships`, `search_chunks` and `read_chunks`.
+It makes a maximum of 10 model calls for each question. The last call has no tools.
+
+## Security
+
+- The server accepts only requests with a local host name. A `POST` request must have a JSON content type.
+- The server can read each directory that the user enters. Do not put the application on a network.
+- The model cannot write data or run commands.
+- The application sends document text to the LLM endpoint.
+
+## Limits
+
+- Citations show the sources. They do not prove that a statement is correct.
+- Two different names for the same thing become two entities.
+- The application sends no `thinking`, `effort` or fallback settings, because compatible endpoints can reject them.
