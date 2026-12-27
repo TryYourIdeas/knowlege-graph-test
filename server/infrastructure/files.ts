@@ -18,12 +18,12 @@ async function resolveDirectory(input: string): Promise<string> {
 }
 
 /** Errors are not caught: a partial list would remove files from the graph. */
-async function walk(directory: string): Promise<string[]> {
+async function walk(directory: string, subfolders: boolean): Promise<string[]> {
   const found: string[] = []
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) found.push(...await walk(path))
+    if (entry.isDirectory()) { if (subfolders) found.push(...await walk(path, subfolders)) }
     else if (entry.isFile() && EXTENSIONS.has(extname(entry.name).toLowerCase())) found.push(path)
   }
   return found
@@ -41,10 +41,10 @@ async function hashFile(path: string): Promise<string> {
 
 export function createFileSource(): FileSource {
   return {
-    async scan(input) {
+    async scan(input, subfolders = true) {
       const directory = await resolveDirectory(input)
       const files = []
-      for (const path of (await walk(directory)).sort()) files.push({ path, hash: await hashFile(path) })
+      for (const path of (await walk(directory, subfolders)).sort()) files.push({ path, hash: await hashFile(path) })
       return { directory, files }
     },
 

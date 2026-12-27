@@ -46,7 +46,7 @@ export const noTracer: Tracer = { span: (_kind, _name, _input, work) => work(() 
 
 export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
-  scan(directory: string): Promise<{ directory: string; files: { path: string; hash: string }[] }>
+  scan(directory: string, subfolders?: boolean): Promise<{ directory: string; files: { path: string; hash: string }[] }>
   read(path: string): Promise<{ text: string; page?: number }[]>
   original(path: string): Promise<Buffer>
 }

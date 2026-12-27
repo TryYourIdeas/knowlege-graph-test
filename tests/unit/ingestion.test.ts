@@ -16,7 +16,7 @@ function setup(options: {
   tracer?: Tracer
   summarize?: (text: string, topics: string[]) => Promise<{ title: string; topics: string[] }>
 } = {}) {
-  const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][] }
+  const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][], scanned: [] as boolean[] }
   const disk = options.disk ?? {}
   const graph = {
     listFiles: async () => (options.indexed ?? []).map(f => ({ directory: '/a/b', addedAt: 'then', status: 'indexed' as const, ...f })),
@@ -28,7 +28,8 @@ function setup(options: {
     textStart: async (path: string) => `stored text of ${path}`,
   } as unknown as GraphRepository
   const files: FileSource = {
-    async scan(directory) {
+    async scan(directory, subfolders) {
+      calls.scanned.push(subfolders!)
       if (options.scanError) throw options.scanError
       return { directory, files: Object.keys(disk).map(path => ({ path, hash: `hash:${disk[path]}` })) }
     },
@@ -65,6 +66,20 @@ describe('ingestion', () => {
     await run()
     expect(calls.removed).toEqual(['/a/b/gone.md'])
   })
+  // Without subfolders the scan does not see their files, so they must not count as gone.
+  test('keeps the files of subfolders when it adds a directory without them', async () => {
+    const { service, calls } = setup({ indexed: [{ path: '/a/b/gone.md', hash: 'h' }, { path: '/a/b/sub/keep.md', hash: 'h' }] })
+    await service.start('/a/b', false)
+    await service.idle()
+    expect(calls.scanned).toEqual([false])
+    expect(calls.removed).toEqual(['/a/b/gone.md'])
+  })
+  test('includes subfolders if nothing else is said', async () => {
+    const { run, calls } = setup()
+    await run()
+    expect(calls.scanned).toEqual([true])
+  })
+
   test('marks a file without text as failed', async () => {
     const { run, calls, service } = setup({ disk: { '/a/b/x.pdf': '  ' } })
     await run()

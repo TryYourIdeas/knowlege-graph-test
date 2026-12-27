@@ -13,6 +13,8 @@ section { display: flex; flex-direction: column; min-height: 0; }
 .documents { border-right: 1px solid var(--line); }
 .folder-form { padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
 .row { display: flex; gap: 0.5rem; }
+.option { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.option input { margin: 0; }
 input[type='text'] { flex: 1; min-width: 0; font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 4px; }
 input[type='checkbox'] { width: 16px; height: 16px; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }

@@ -10,8 +10,18 @@ test('submits the path', async () => {
   const { emitted, container } = render(FolderForm, { props: { job: idle } })
   await userEvent.type(screen.getByLabelText('Folder path'), '  /home/me/docs  ')
   await userEvent.click(screen.getByRole('button', { name: 'Add folder' }))
-  expect(emitted('add')).toEqual([['/home/me/docs']])
+  expect(emitted('add')).toEqual([['/home/me/docs', true]])
   await expectAccessible(container)
+})
+
+test('has a checked box for subfolders below the path, and submits its value', async () => {
+  const { emitted } = render(FolderForm, { props: { job: idle } })
+  const box = screen.getByRole('checkbox', { name: 'Include subfolders' }) as HTMLInputElement
+  expect(box.checked).toBe(true)
+  expect(screen.getByLabelText('Folder path').compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  await userEvent.click(box)
+  await userEvent.type(screen.getByLabelText('Folder path'), '/d{Enter}')
+  expect(emitted('add')).toEqual([['/d', false]])
 })
 
 test('shows progress and is disabled while a job runs', async () => {

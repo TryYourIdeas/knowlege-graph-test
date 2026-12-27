@@ -22,6 +22,12 @@ test('finds supported files in subdirectories and skips the others', async () =>
   expect(await names(root)).toEqual(['a.md', 'b.TXT', 'sub/c.pdf'])
 })
 
+test('finds only the files of the directory itself without subfolders', async () => {
+  await mkdir(join(root, 'sub'))
+  for (const name of ['a.md', 'sub/c.md']) await writeFile(join(root, name), name)
+  expect((await files.scan(root, false)).files.map(f => f.path)).toEqual([join(root, 'a.md')])
+})
+
 test('the hash changes with the content', async () => {
   await writeFile(join(root, 'a.md'), 'one')
   const first = (await files.scan(root)).files[0]!.hash

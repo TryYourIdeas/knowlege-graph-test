@@ -28,9 +28,9 @@ export function useFiles() {
     if (job.value.running) timer = setTimeout(refresh, 1000)
   }
 
-  async function addDirectory(directory: string) {
+  async function addDirectory(directory: string, subfolders = true) {
     error.value = ''
-    await attempt(async () => { await request('/api/folders', { directory }) })
+    await attempt(async () => { await request('/api/folders', { directory, subfolders }) })
     await refresh()
   }
 

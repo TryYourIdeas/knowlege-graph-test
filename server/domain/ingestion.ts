@@ -88,11 +88,13 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     if (known) state.revision++
   }
 
-  async function ingest(directory: string, found: { path: string; hash: string }[]) {
+  async function ingest(directory: string, found: { path: string; hash: string }[], subfolders: boolean) {
     const indexed = await graph.listFiles()
     const onDisk = new Set(found.map(f => f.path))
     const prefix = directory.endsWith('/') ? directory : `${directory}/`
-    const gone = indexed.filter(f => f.path.startsWith(prefix) && !onDisk.has(f.path)).map(f => f.path)
+    // Without subfolders, the scan says nothing about the files in them.
+    const scanned = (path: string) => path.startsWith(prefix) && (subfolders || !path.slice(prefix.length).includes('/'))
+    const gone = indexed.filter(f => scanned(f.path) && !onDisk.has(f.path)).map(f => f.path)
     if (gone.length) {
       await graph.removeDocuments(gone)
       state.revision++
@@ -128,13 +130,13 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     /** Resolves when the running job ends. */
     idle: () => job,
 
-    async start(input: string) {
+    async start(input: string, subfolders = true) {
       const release = acquire()
       state = { running: true, total: 0, done: 0, failed: [], revision: state.revision }
       try {
-        const { directory, files: found } = await files.scan(input)
+        const { directory, files: found } = await files.scan(input, subfolders)
         state.directory = directory
-        run(ingest(directory, found), release)
+        run(ingest(directory, found, subfolders), release)
       } catch (error) {
         state.running = false
         state.error = message(error)
