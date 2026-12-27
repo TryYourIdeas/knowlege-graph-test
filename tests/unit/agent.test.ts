@@ -1,0 +1,78 @@
+import { describe, expect, test } from 'vitest'
+import type { ChatEvent } from '../../shared/types'
+import { runAgent } from '../../server/domain/agent'
+import type { GraphRepository } from '../../server/domain/ports'
+import { fakeLlm, reply, textBlock, toolUse } from './fakes'
+
+const graph = {
+  searchChunks: async () => [{ id: 'x-0', path: '/d/a.md', snippet: 'Ada' }],
+  searchEntities: async () => { throw new Error('database down') },
+  readChunks: async (ids: string[]) => ids.filter(id => id === 'x-0').map(id => ({ id, path: '/d/a.md', text: 'Ada wrote notes' })),
+} as unknown as GraphRepository
+
+const search = (id = 't1') => reply([toolUse('search_chunks', { query: 'Ada' }, id)])
+const answer = (text: string) => reply([textBlock(text)], 'end_turn')
+
+async function run(replies: Parameters<typeof fakeLlm>[0], history = [{ role: 'user' as const, content: 'Who is Ada?' }]) {
+  const { llm, requests } = fakeLlm(replies)
+  const events: ChatEvent[] = []
+  await runAgent({ llm, graph, model: 'm' }, history, e => events.push(e))
+  return { requests, events, done: events.find(e => e.type === 'done') }
+}
+
+describe('runAgent', () => {
+  test('runs tools and returns a grounded answer with its sources', async () => {
+    const first = reply([textBlock('Let me look.'), toolUse('search_chunks', { query: 'Ada' }, 'a'), toolUse('read_chunks', { ids: ['x-0'] }, 'b')])
+    const { requests, events, done } = await run([first, answer('Ada wrote notes. [c:x-0]')])
+    expect(events.map(e => e.type)).toEqual(['text', 'tool', 'tool', 'text', 'done'])
+    expect(done).toEqual({
+      type: 'done', grounded: true, answer: 'Ada wrote notes. [1]',
+      sources: [{ n: 1, chunkId: 'x-0', path: '/d/a.md', text: 'Ada wrote notes' }],
+    })
+    const [, assistant, results] = requests[1]!.messages
+    expect(assistant).toEqual({ role: 'assistant', content: first.content })
+    expect(results).toMatchObject({ role: 'user', content: [{ tool_use_id: 'a' }, { tool_use_id: 'b' }] })
+  })
+
+  test.each([
+    ['a repository error', toolUse('search_entities', { query: 'x' })],
+    ['bad input', toolUse('search_chunks', { nope: 1 })],
+    ['an unknown tool', toolUse('delete_all', {})],
+  ])('returns an error result for %s', async (_name, call) => {
+    const { requests } = await run([reply([call]), answer('I cannot find it.')])
+    expect(requests[1]!.messages.at(-1)).toMatchObject({ content: [{ type: 'tool_result', is_error: true }] })
+  })
+
+  test('is not grounded without a citation of a retrieved chunk', async () => {
+    const { done } = await run([search(), answer('Ada was born in 1815. [c:zz-9]')])
+    expect(done).toMatchObject({ grounded: false, sources: [] })
+  })
+
+  test('takes the tools away at call 10', async () => {
+    const { requests, done } = await run([...Array.from({ length: 9 }, (_, i) => search(`t${i}`)), answer('Done. [c:x-0]')])
+    expect(requests).toHaveLength(10)
+    expect(requests[8]!.tool_choice).toEqual({ type: 'auto' })
+    expect(requests[9]!.tool_choice).toEqual({ type: 'none' })
+    expect(done).toMatchObject({ grounded: true })
+  })
+
+  test('does not make call 11 when the model still asks for a tool', async () => {
+    const { requests, events } = await run(Array.from({ length: 10 }, (_, i) => search(`t${i}`)))
+    expect(requests).toHaveLength(10)
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
+  })
+
+  test.each(['refusal', 'max_tokens'] as const)('emits an error on %s and runs no tool', async (stop) => {
+    const { events } = await run([reply([toolUse('search_chunks', { query: 'Ada' })], stop)])
+    expect(events).toEqual([{ type: 'error', message: expect.stringContaining(stop) }])
+  })
+
+  test('sends at most the last 10 messages and starts with a user message', async () => {
+    const history = Array.from({ length: 13 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user', content: `m${i}` }))
+    const { requests } = await run([answer('x')], history)
+    const sent = requests[0]!.messages
+    expect(sent.length).toBeLessThanOrEqual(10)
+    expect(sent[0]!.role).toBe('user')
+    expect(sent.at(-1)!.content).toBe('m12')
+  })
+})
