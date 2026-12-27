@@ -47,6 +47,9 @@ The domain adds one `chat` span for each question and one `ingest-file` span for
 
 The agent has four tools: `search_entities`, `get_relationships`, `search_chunks` and `read_chunks`.
 It makes a maximum of 10 model calls for each question. The last call has no tools.
+A second agent writes the failure reports. A timer starts it, and it reads Langfuse through the `FailureSource` port.
+Both agents use the tool loop in `server/domain/toolLoop.ts`.
+A span that failed has the level `ERROR`. The report agent reads these spans, and its own model calls are not traced.
 If the user selects files, each tool gives only data of these files. The queries apply this limit, not the model.
 
 ## Security

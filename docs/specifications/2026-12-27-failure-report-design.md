@@ -1,6 +1,6 @@
 # Failure report agent design
 
-Status: proposed
+Status: approved
 
 ## Purpose
 
@@ -23,12 +23,12 @@ An agent in the app server reads the Langfuse traces one time each hour. It writ
 | A tool call that failed | `ERROR` |
 | A file that failed | `ERROR` |
 | A chat that stopped with an error, for example at the limit of 10 model calls | `ERROR` |
-| An answer that is not grounded | `WARNING` |
-| Passages without graph data | `WARNING` |
-| A file without a title or topics | `WARNING` |
+| An answer that is not grounded | `ERROR` |
+| Passages without graph data | `ERROR` |
+| A file without a title or topics | `ERROR` |
 
 The application does not record most of these levels now. The application will add them to the traces.
-The report agent reads only the observations with the level `ERROR` or `WARNING`.
+The report agent reads only the observations with the level `ERROR`.
 
 ## Operation
 

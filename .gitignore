@@ -6,3 +6,6 @@ node_modules
 .superpowers
 test-results
 playwright-report
+# Failure reports can contain document text.
+docs/feedback/failures/*
+!docs/feedback/failures/index.md

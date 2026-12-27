@@ -51,12 +51,26 @@ export interface LlmClient {
   stream(params: Anthropic.MessageCreateParamsNonStreaming, onText: (delta: string) => void): Promise<Anthropic.Message>
 }
 
-/** Records what the application does. `work` gets a function that sets the result of the span. */
+/** Records what the application does. `work` gets a function that sets the result of the span, and the reason if it failed. */
 export interface Tracer {
-  span<T>(kind: 'span' | 'tool', name: string, input: unknown, work: (output: (value: unknown) => void) => Promise<T>): Promise<T>
+  span<T>(kind: 'span' | 'tool', name: string, input: unknown, work: (output: (value: unknown, failure?: string) => void) => Promise<T>): Promise<T>
 }
 
 export const noTracer: Tracer = { span: (_kind, _name, _input, work) => work(() => {}) }
+
+export interface Failure { time: string; name: string; reason: string; traceId: string }
+
+export interface FailureSource {
+  /** The failures that ended after `from` and not after `to`, the oldest first. */
+  failures(from: Date, to: Date): Promise<Failure[]>
+  trace(traceId: string): Promise<{ name: string; input?: string; output?: string; error?: string }[]>
+}
+
+export interface ReportStore {
+  lastRun(): Promise<string | undefined>
+  setLastRun(time: string): Promise<void>
+  write(name: string, text: string): Promise<void>
+}
 
 export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
