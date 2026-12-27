@@ -187,7 +187,7 @@ interface FileSource {
 
 **Interfaces:**
 - `createLlmClient(cfg): LlmClient` — `new Anthropic({ baseURL, apiKey, authToken: null })`, so no other credential goes to the endpoint.
-- `POST /api/folders {directory}` → 202; 400 for `DirectoryError`; 409 for `BusyError`. It replies 409 if the graph is busy.
+- `POST /api/folders {directory}` → 202; 400 for `DirectoryError`; 409 for `BusyError`.
 - `GET /api/ingestion` → `JobState`. `GET /api/files` → `FileEntry[]`.
 - `POST /api/files/remove {paths}` → 204; 409.
 - `POST /api/chat {messages}` → NDJSON stream of `ChatEvent`, one object on each line.
@@ -205,7 +205,7 @@ interface FileSource {
 
 - [ ] **Step 1:** Make a Stitch project and one desktop screen: directory form and file table on the left, chat with sources on the right. Save the project id in the project memory. Ask the user to look at the screen before you continue.
 - [ ] **Step 2:** Component tests (Testing Library, user events):
-  - `FolderForm`: submits the path, is disabled while a job runs, shows the server error.
+  - `FolderForm`: submits the path, is disabled while a job runs, shows the server error, the progress and the failed files.
   - `FileIndex`: rows show path, folder, date and status; `Remove` is disabled with no selection; a refused confirmation sends nothing; after a removal it emits `removed`.
   - `ChatPanel`: shows tool steps, discards streamed text on a `tool` event, shows sources, shows the label `not grounded`, keeps NDJSON lines that arrive in two parts.
   - Each component: `axe.run` gives no violations.
