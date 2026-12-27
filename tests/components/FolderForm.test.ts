@@ -10,14 +10,24 @@ test('submits the path', async () => {
   const { emitted, container } = render(FolderForm, { props: { job: idle } })
   await userEvent.type(screen.getByLabelText('Folder path'), '  /home/me/docs  ')
   await userEvent.click(screen.getByRole('button', { name: 'Add folder' }))
-  expect(emitted('add')).toEqual([['/home/me/docs']])
+  expect(emitted('add')).toEqual([['/home/me/docs', true]])
   await expectAccessible(container)
 })
 
-test('shows progress and is disabled while a job runs', async () => {
+test('has a checked box for subfolders below the path, and submits its value', async () => {
+  const { emitted } = render(FolderForm, { props: { job: idle } })
+  const box = screen.getByRole('checkbox', { name: 'Include subfolders' }) as HTMLInputElement
+  expect(box.checked).toBe(true)
+  expect(screen.getByLabelText('Folder path').compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  await userEvent.click(box)
+  await userEvent.type(screen.getByLabelText('Folder path'), '/d{Enter}')
+  expect(emitted('add')).toEqual([['/d', false]])
+})
+
+test('shows progress, and can add a folder while a job runs', async () => {
   const job = { running: true, total: 8, done: 2, revision: 0, failed: [{ path: '/d/bad.pdf', error: 'No text found (scanned PDF?)' }] }
   const { container } = render(FolderForm, { props: { job } })
-  expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(false)
   screen.getByText('Processing 3 of 8 files')
   screen.getByRole('progressbar', { name: 'Processing 3 of 8 files' })
   screen.getByText(/bad\.pdf.*No text found/)

@@ -20,14 +20,22 @@ If you use `llama-server`, start it with the `--jinja` option. Tool calls need t
 ## Add documents
 
 1. Enter the absolute path of a directory.
-2. Select **Add folder**.
-3. Wait until the progress bar goes away.
+2. To add only the files that are directly in the directory, clear **Include subfolders**.
+3. Select **Add folder**.
+4. Wait until the progress bar goes away.
+
+You can add more directories while the progress bar is visible. Their files go to the end of the queue.
+If you restart the application, the import continues. A file that was in progress starts again.
+If the model endpoint or Neo4j does not respond, the files stay in the queue. The application tries again after 60 seconds.
+You cannot remove a file or a directory from the queue.
 
 The line below the progress bar shows the current file and step. During extraction, it also shows the number of completed passages.
 
 The application reads `.md`, `.txt` and `.pdf` files with text, with a maximum of 20 MB each.
 If you add the same directory again, the application reads only new and changed files.
 It also removes files that are not on the disk.
+If **Include subfolders** is clear, the application does not change the files of subfolders.
+The application always ignores hidden directories and `node_modules`.
 
 A file with the status `failed` supplies no answers. Add the directory again to process it again.
 If content leaves the graph, the page clears the conversation.
@@ -41,7 +49,7 @@ The list shows the title and the status of each file.
 
 The model writes the title and a maximum of 5 topics from the start of the file.
 For files that you added before this function, the application writes them after the next start.
-While it does this, you cannot add or remove files.
+While it does this, you cannot remove files.
 
 ## Remove files
 

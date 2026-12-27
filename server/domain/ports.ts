@@ -13,6 +13,12 @@ export interface Extraction {
 
 export interface DocumentRef { path: string; directory: string; addedAt: string }
 
+/** The model endpoint or the database does not respond. The work can succeed later. */
+export class Unavailable extends Error {}
+
+/** A file that waits for its import. `starts` counts the imports that did not complete. */
+export interface PendingFile { path: string; directory: string; hash: string; starts: number }
+
 export interface Summary { title: string; topics: string[] }
 
 export interface GraphRepository {
@@ -21,6 +27,13 @@ export interface GraphRepository {
   replaceDocument(doc: DocumentRef & { hash: string }, chunks: { chunk: Chunk; extraction: Extraction }[]): Promise<void>
   markFailed(doc: DocumentRef, error: string): Promise<void>
   removeDocuments(paths: string[]): Promise<void>
+  /** Adds files to the end of the queue. Returns the number of files that were not in it. */
+  enqueue(files: Omit<PendingFile, 'starts'>[]): Promise<number>
+  nextPending(): Promise<PendingFile | undefined>
+  countPending(): Promise<number>
+  changeStarts(path: string, by: number): Promise<void>
+  /** Does nothing if the queue has a different version of the file. */
+  dequeue(path: string, hash: string): Promise<void>
   setSummary(path: string, summary: Summary): Promise<void>
   /** All topics of all files. */
   listTopics(): Promise<string[]>
@@ -46,7 +59,7 @@ export const noTracer: Tracer = { span: (_kind, _name, _input, work) => work(() 
 
 export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
-  scan(directory: string): Promise<{ directory: string; files: { path: string; hash: string }[] }>
+  scan(directory: string, subfolders?: boolean): Promise<{ directory: string; files: { path: string; hash: string }[] }>
   read(path: string): Promise<{ text: string; page?: number }[]>
   original(path: string): Promise<Buffer>
 }

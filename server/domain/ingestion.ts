@@ -1,7 +1,7 @@
 import type { JobState } from '../../shared/types'
 import { NoGraphError } from './extraction'
-import { createJobLock } from './jobs'
-import { noTracer, type Chunk, type Extraction, type FileSource, type GraphRepository, type Summary, type Tracer } from './ports'
+import { BusyError, createMutex } from './jobs'
+import { noTracer, Unavailable, type Chunk, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Summary, type Tracer } from './ports'
 import { chunkPages } from './text'
 
 export { BusyError } from './jobs'
@@ -11,6 +11,9 @@ export class DirectoryError extends Error {}
 const CONCURRENT_CHUNKS = 4
 /** The title and the topics come from the start of a file. */
 const SUMMARY_CHARS = 6000
+/** A file that stops the application must not do this without end. */
+const MAX_STARTS = 3
+const RETRY_MS = 60_000
 
 interface Deps {
   graph: GraphRepository
@@ -19,12 +22,18 @@ interface Deps {
   now: () => string
   tracer?: Tracer
   summarize?: (text: string, topics: string[]) => Promise<Summary>
+  wait?: (ms: number) => Promise<unknown>
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function createIngestionService({ graph, files, extract, now, tracer = noTracer, summarize }: Deps) {
-  const acquire = createJobLock()
+export function createIngestionService({ graph, files, extract, now, tracer = noTracer, summarize, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Deps) {
+  // Only one change of the graph at a time, also when the user adds a directory during a job.
+  const exclusive = createMutex()
+  let removing = false
+  let inProgress: string | undefined
+  /** Files that wait for a title. The queue has priority. */
+  let untitled: string[] = []
   let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
   let job = Promise.resolve()
 
@@ -59,67 +68,123 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     if (!summarize) return
     state.current = { path, step: 'describing' }
     try {
-      await graph.setSummary(path, await summarize(text, await graph.listTopics()))
+      const summary = await summarize(text, await graph.listTopics())
+      await exclusive(() => graph.setSummary(path, summary))
     } catch (error) {
       state.failed.push({ path, error: `No title or topics: ${message(error)}` })
     }
   }
 
-  async function indexFile(directory: string, file: { path: string; hash: string }, known: boolean) {
-    const doc = { path: file.path, directory, addedAt: now() }
-    await tracer.span('span', 'ingest-file', file.path, async (output) => {
+  async function indexFile({ path, directory, hash }: PendingFile, known: boolean) {
+    const doc = { path, directory, addedAt: now() }
+    await tracer.span('span', 'ingest-file', path, async (output) => {
       try {
-        state.current = { path: file.path, step: 'reading' }
-        const chunks = chunkPages(file.path, await files.read(file.path))
+        state.current = { path, step: 'reading' }
+        const chunks = chunkPages(path, await files.read(path))
         if (!chunks.length) throw new Error('No text found (scanned PDF?)')
-        const { results, missed } = await extractAll(file.path, chunks)
-        state.current = { path: file.path, step: 'saving' }
-        await graph.replaceDocument({ ...doc, hash: file.hash }, results)
-        if (missed) state.failed.push({ path: file.path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
-        await describe(file.path, chunks.map(chunk => chunk.text).join('\n').slice(0, SUMMARY_CHARS))
+        const { results, missed } = await extractAll(path, chunks)
+        state.current = { path, step: 'saving' }
+        await exclusive(() => graph.replaceDocument({ ...doc, hash }, results))
+        if (missed) state.failed.push({ path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
+        await describe(path, chunks.map(chunk => chunk.text).join('\n').slice(0, SUMMARY_CHARS))
         output({ passages: chunks.length, withoutGraphData: missed })
       } catch (error) {
-        state.failed.push({ path: file.path, error: message(error) })
+        // The file stays in the queue and in the graph.
+        if (error instanceof Unavailable) throw error
         output({ error: message(error) })
-        await graph.markFailed(doc, message(error))
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          await exclusive(() => graph.removeDocuments([path]))
+        } else {
+          state.failed.push({ path, error: message(error) })
+          await exclusive(() => graph.markFailed(doc, message(error)))
+        }
       }
     })
     // Old content of this file is gone now.
     if (known) state.revision++
   }
 
-  async function ingest(directory: string, found: { path: string; hash: string }[]) {
+  async function processFile(item: PendingFile) {
+    const indexed = (await graph.listFiles()).find(f => f.path === item.path && f.status === 'indexed')
+    if (item.starts >= MAX_STARTS) {
+      const reason = `The application stopped ${MAX_STARTS} times during the import of this file`
+      state.failed.push({ path: item.path, error: reason })
+      await exclusive(() => graph.markFailed({ path: item.path, directory: item.directory, addedAt: now() }, reason))
+      if (indexed) state.revision++
+    } else if (indexed?.hash !== item.hash) {
+      await graph.changeStarts(item.path, 1)
+      inProgress = item.path
+      try {
+        await indexFile(item, !!indexed)
+      } catch (error) {
+        // An outage is not the fault of the file.
+        await graph.changeStarts(item.path, -1).catch(() => {})
+        throw error
+      } finally {
+        inProgress = undefined
+      }
+    }
+    await graph.dequeue(item.path, item.hash)
+  }
+
+  async function describeFile(path: string) {
+    await tracer.span('span', 'describe-file', path, async () => describe(path, await graph.textStart(path, SUMMARY_CHARS)))
+  }
+
+  /** Processes the queue, then the files without a title. */
+  async function work() {
+    for (;;) {
+      try {
+        // The decision to stop must not overlap with an addition to the queue.
+        const item = await exclusive(async () => {
+          const next = await graph.nextPending()
+          if (!next && !untitled.length) state.running = false
+          return next
+        })
+        if (!state.running) return
+        if (item) await processFile(item)
+        else {
+          await describeFile(untitled[0]!)
+          untitled.shift()
+        }
+        delete state.error
+        state.done++
+      } catch (error) {
+        if (!(error instanceof Unavailable)) throw error
+        state.error = `${message(error)} The application tries again in ${RETRY_MS / 1000} seconds.`
+        delete state.current
+        await wait(RETRY_MS)
+      }
+    }
+  }
+
+  function startWorker() {
+    state.running = true
+    job = work()
+      .catch((error) => { state.error = message(error) })
+      .finally(() => { state.running = false; delete state.current })
+  }
+
+  const newState = (): JobState => ({ running: false, total: 0, done: 0, failed: [], revision: state.revision })
+
+  /** Removes the files that are gone and puts the new and changed files in the queue. */
+  async function add(directory: string, found: { path: string; hash: string }[], subfolders: boolean) {
     const indexed = await graph.listFiles()
     const onDisk = new Set(found.map(f => f.path))
     const prefix = directory.endsWith('/') ? directory : `${directory}/`
-    const gone = indexed.filter(f => f.path.startsWith(prefix) && !onDisk.has(f.path)).map(f => f.path)
-    if (gone.length) {
-      await graph.removeDocuments(gone)
-      state.revision++
-    }
+    // Without subfolders, the scan says nothing about the files in them.
+    const scanned = (path: string) => path.startsWith(prefix) && (subfolders || !path.slice(prefix.length).includes('/'))
+    const gone = indexed.filter(f => scanned(f.path) && !onDisk.has(f.path)).map(f => f.path)
+    if (gone.length) await graph.removeDocuments(gone)
 
     const unchanged = new Set(indexed.filter(f => f.status === 'indexed').map(f => `${f.path}\n${f.hash}`))
-    const changed = found.filter(f => !unchanged.has(`${f.path}\n${f.hash}`))
-    const known = new Set(indexed.filter(f => f.status === 'indexed').map(f => f.path))
-    state.total = changed.length
-    for (const file of changed) {
-      await indexFile(directory, file, known.has(file.path))
-      state.done++
-    }
-  }
-
-  /** Runs `work` as the job, then releases the lock. */
-  function run(work: Promise<void>, release: () => void) {
-    job = work
-      .catch((error) => { state.error = message(error) })
-      .finally(() => { state.running = false; delete state.current; release() })
-  }
-
-  async function describeAll(paths: string[]) {
-    for (const path of paths) {
-      await tracer.span('span', 'describe-file', path, async () => describe(path, await graph.textStart(path, SUMMARY_CHARS)))
-      state.done++
-    }
+    const changed = found.filter(f => !unchanged.has(`${f.path}\n${f.hash}`)).map(f => ({ ...f, directory }))
+    const added = await graph.enqueue(changed)
+    if (!state.running) state = newState()
+    state.directory = directory
+    state.total += added
+    if (gone.length) state.revision++
+    if (!state.running) startWorker()
   }
 
   return {
@@ -128,43 +193,44 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     /** Resolves when the running job ends. */
     idle: () => job,
 
-    async start(input: string) {
-      const release = acquire()
-      state = { running: true, total: 0, done: 0, failed: [], revision: state.revision }
+    /** Scans the directory and adds its files to the queue. A job that runs takes them too. */
+    async start(input: string, subfolders = true) {
+      if (removing) throw new BusyError()
       try {
-        const { directory, files: found } = await files.scan(input)
-        state.directory = directory
-        run(ingest(directory, found), release)
+        const { directory, files: found } = await files.scan(input, subfolders)
+        await exclusive(() => add(directory, found, subfolders))
       } catch (error) {
-        state.running = false
-        state.error = message(error)
-        release()
+        if (!state.running) state.error = message(error)
         throw error
       }
     },
 
-    /** Starts a job for the indexed files that have no title. It uses the stored text. */
-    async backfill() {
-      if (!summarize) return
-      const release = acquire()
-      try {
-        const paths = (await graph.listFiles()).filter(f => f.status === 'indexed' && !f.title).map(f => f.path)
-        if (!paths.length) return release()
-        state = { running: true, total: paths.length, done: 0, failed: [], revision: state.revision }
-        run(describeAll(paths), release)
-      } catch (error) {
-        release()
-        throw error
-      }
+    /** Call one time at the start of the application. It continues the queue of the last run. */
+    async resume() {
+      await exclusive(async () => {
+        const pending = await graph.countPending()
+        untitled = summarize
+          ? (await graph.listFiles()).filter(f => f.status === 'indexed' && !f.title).map(f => f.path)
+          : []
+        if (!pending && !untitled.length) return
+        state = { ...newState(), total: pending + untitled.length }
+        startWorker()
+      })
+    },
+
+    /** Call before a normal stop. The file in progress then does not count as a failed start. */
+    async stop() {
+      if (inProgress) await graph.changeStarts(inProgress, -1)
     },
 
     async remove(paths: string[]) {
-      const release = acquire()
+      if (state.running || removing) throw new BusyError()
+      removing = true
       try {
-        await graph.removeDocuments(paths)
+        await exclusive(() => graph.removeDocuments(paths))
         state.revision++
       } finally {
-        release()
+        removing = false
       }
     },
   }

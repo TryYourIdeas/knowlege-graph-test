@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import type { JobState } from '../../shared/types'
 
 const props = defineProps<{ job: JobState; error?: string }>()
-const emit = defineEmits<{ add: [directory: string] }>()
+const emit = defineEmits<{ add: [directory: string, subfolders: boolean] }>()
 const directory = ref('')
+const subfolders = ref(true)
 
 const progress = computed(() => props.job.total
   ? `Processing ${Math.min(props.job.done + 1, props.job.total)} of ${props.job.total} files`
@@ -20,7 +21,7 @@ const task = computed(() => {
 const fileName = (path: string) => path.split('/').pop()
 
 function submit() {
-  if (directory.value.trim()) emit('add', directory.value.trim())
+  if (directory.value.trim()) emit('add', directory.value.trim(), subfolders.value)
 }
 </script>
 
@@ -30,8 +31,9 @@ function submit() {
       <label for="folder">Folder path</label>
       <div class="row">
         <input id="folder" v-model="directory" type="text" placeholder="/home/me/documents" autocomplete="off">
-        <button type="submit" class="primary" :disabled="job.running">Add folder</button>
+        <button type="submit" class="primary">Add folder</button>
       </div>
+      <label class="option"><input v-model="subfolders" type="checkbox"> Include subfolders</label>
     </form>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="job.error" role="alert" class="error">{{ job.error }}</p>

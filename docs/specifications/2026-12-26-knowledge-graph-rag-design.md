@@ -85,7 +85,8 @@ rule does not find two different names for the same thing.
 
 ## Ingestion
 
-1. The user enters the path of a directory on the server.
+1. The user enters the path of a directory on the server. The check box **Include subfolders** is set at the start.
+   Without it, the application reads only the files directly in the directory and keeps the files of subfolders.
 2. The application finds the supported files and calculates a hash for each file.
 3. It does not process files that did not change.
 4. For each changed file, it removes the old data and divides the text into chunks.

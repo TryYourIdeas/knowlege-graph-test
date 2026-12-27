@@ -8,9 +8,16 @@ import { createNeo4jGraph } from '../infrastructure/neo4jGraph'
 import { startTracing } from '../infrastructure/tracing'
 
 let tracing: ReturnType<typeof startTracing> | undefined
+let stopIngestion: (() => Promise<void>) | undefined
+
+/** Call before a normal stop of the server. */
+export async function closeContainer() {
+  await stopIngestion?.().catch(error => console.error(error))
+  await flushTracing()
+}
 
 /** Sends the traces that are not sent yet. */
-export async function flushTracing() {
+async function flushTracing() {
   await tracing?.shutdown().catch(error => console.error(error))
 }
 
@@ -35,8 +42,9 @@ async function create() {
     now: () => new Date().toISOString(),
     tracer,
   })
-  // Files that were added before titles existed get them now.
-  await ingestion.backfill().catch(error => console.error(error))
+  // The queue of the last run continues, and files without a title get one.
+  await ingestion.resume().catch(error => console.error(error))
+  stopIngestion = () => ingestion.stop()
   return { config, graph, files, llm, ingestion, tracer }
 }
 

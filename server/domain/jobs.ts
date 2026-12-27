@@ -4,12 +4,12 @@ export class BusyError extends Error {
   }
 }
 
-/** Lets only one job change the graph at a time. */
-export function createJobLock() {
-  let busy = false
-  return function acquire(): () => void {
-    if (busy) throw new BusyError()
-    busy = true
-    return () => { busy = false }
+/** Runs one piece of work at a time, in the order of the calls. */
+export function createMutex() {
+  let last: Promise<unknown> = Promise.resolve()
+  return function exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const result = last.then(work)
+    last = result.catch(() => {})
+    return result
   }
 }
