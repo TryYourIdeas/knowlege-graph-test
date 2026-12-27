@@ -13,7 +13,8 @@ window. An agent answers from the data in the graph.
 In scope:
 
 - One user on one computer.
-- One directory at a time.
+- The user adds one directory at a time. Each directory adds to the same graph.
+- An index of the added files. The user can select files and remove them from the graph.
 - Files of type `.md`, `.txt` and `.pdf` that contain text. Subdirectories are included.
 
 Not in scope:
@@ -58,8 +59,8 @@ endpoints can work. An endpoint that supports only the OpenAI API does not work.
 
 | Component | Function |
 | --- | --- |
-| Web page (Vue) | Directory input, ingestion progress and chat window |
-| Server routes (Nitro) | Start the ingestion and stream the chat answer |
+| Web page (Vue) | Directory input, ingestion progress, file index and chat window |
+| Server routes (Nitro) | Start the ingestion, list and remove files, stream the chat answer |
 | Ingestion | Reads files, divides the text, extracts data and writes the graph |
 | Agent | Runs the tool loop with the search model |
 | Graph repository | The only component that contains Cypher queries |
@@ -72,11 +73,11 @@ and the SDK. Unit tests can then use replacements for the two.
 
 | Item | Properties |
 | --- | --- |
-| `Document` node | path, content hash |
+| `Document` node | path (unique), directory, content hash, date, status, error message |
 | `Chunk` node | text, position, page number for PDF files |
-| `Entity` node | name, normalized name, type, short description |
+| `Entity` node | name, normalized name, type |
 | `Document` to `Chunk` | `HAS_CHUNK` |
-| `Chunk` to `Entity` | `MENTIONS` |
+| `Chunk` to `Entity` | `MENTIONS` with a short description from that chunk |
 | `Entity` to `Entity` | `RELATES_TO` with relation type, description and source chunk |
 
 Entities with the same normalized name and the same type become one node. This
@@ -90,11 +91,30 @@ rule does not find two different names for the same thing.
 4. For each changed file, it removes the old data and divides the text into chunks.
 5. The ingestion model returns entities and relationships through a tool call.
 6. The application validates the data with a schema. It tries one more time if the data is not valid.
-7. It writes the data to Neo4j and removes entities that have no source.
+7. It writes the data to Neo4j.
 8. The page shows the progress and the files that failed.
 
-If the user selects a different directory, the new graph replaces the old graph.
-The page asks for confirmation first.
+A new directory does not remove data from other directories. Entities from all
+directories connect when their names and types are the same.
+
+If the user adds the same directory again, the application processes new and
+changed files. It removes files that are not on the disk. A file that is in two
+added directories has only one entry, because the path is unique.
+
+## File index
+
+The `Document` nodes are the index of the added files. The page shows them in a
+table with path, directory, date and status.
+
+1. The user selects one or more files.
+2. The page asks for confirmation.
+3. The application removes the `Document` nodes, their chunks and the relationships from those chunks.
+4. It removes entities that no chunk mentions.
+
+The data of other files stays. The files on the disk do not change. If the user
+adds the directory again, the application adds the removed files again.
+
+The application runs one ingestion or removal at a time.
 
 ## Agent
 
@@ -139,7 +159,7 @@ removes it.
 - Vitest for domain rules, ingestion and the agent loop, with a replacement LLM client.
 - Testing Library for the Vue components and their accessibility.
 - One integration test with a real Neo4j container.
-- A Playwright script for the flow from ingestion to answer.
+- A Playwright script for ingestion, question, file removal and the same question again.
 - One manual check with the real endpoint from `.env`.
 
 ## Documentation
