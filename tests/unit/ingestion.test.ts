@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { BusyError, createIngestionService, DirectoryError } from '../../server/domain/ingestion'
 import { NoGraphError } from '../../server/domain/extraction'
 import { fakeTracer } from './fakes'
-import type { Extraction, FileSource, GraphRepository, Tracer } from '../../server/domain/ports'
+import { Unavailable, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Tracer } from '../../server/domain/ports'
 
 const nothing: Extraction = { entities: [], relationships: [] }
 
@@ -13,12 +13,25 @@ function setup(options: {
   scanError?: Error
   onRead?: () => void
   onSave?: () => void
+  queue?: (Partial<PendingFile> & { path: string })[]
+  missing?: string[]
   tracer?: Tracer
   summarize?: (text: string, topics: string[]) => Promise<{ title: string; topics: string[] }>
 } = {}) {
   const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][], scanned: [] as boolean[] }
   const disk = options.disk ?? {}
+  const queue: PendingFile[] = (options.queue ?? []).map(f => ({ directory: '/a/b', hash: `hash:${disk[f.path]}`, starts: 0, ...f }))
+  const waits: number[] = []
   const graph = {
+    async enqueue(found: Omit<PendingFile, 'starts'>[]) {
+      const added = found.filter(f => !queue.some(q => q.path === f.path))
+      queue.push(...added.map(f => ({ ...f, starts: 0 })))
+      return added.length
+    },
+    nextPending: async () => queue[0] && { ...queue[0] },
+    countPending: async () => queue.length,
+    changeStarts: async (path: string, by: number) => { queue.find(q => q.path === path)!.starts += by },
+    dequeue: async (path: string) => { const i = queue.findIndex(q => q.path === path); if (i >= 0) queue.splice(i, 1) },
     listFiles: async () => (options.indexed ?? []).map(f => ({ directory: '/a/b', addedAt: 'then', status: 'indexed' as const, ...f })),
     replaceDocument: async (doc: { path: string }) => { options.onSave?.(); calls.replaced.push(doc.path) },
     markFailed: async (doc: { path: string }, error: string) => { calls.failed.push([doc.path, error]) },
@@ -33,12 +46,17 @@ function setup(options: {
       if (options.scanError) throw options.scanError
       return { directory, files: Object.keys(disk).map(path => ({ path, hash: `hash:${disk[path]}` })) }
     },
-    read: async (path) => { options.onRead?.(); return [{ text: disk[path]! }] },
+    read: async (path) => {
+      options.onRead?.()
+      if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+      return [{ text: disk[path]! }]
+    },
   }
   const service = createIngestionService({
     graph,
     files,
     now: () => 'now',
+    wait: async (ms) => { waits.push(ms) },
     tracer: options.tracer,
     summarize: options.summarize,
     extract: async (text) => {
@@ -47,7 +65,7 @@ function setup(options: {
     },
   })
   const run = async (dir = '/a/b') => { await service.start(dir); await service.idle() }
-  return { service, calls, run }
+  return { service, calls, run, queue, waits }
 }
 
 describe('ingestion', () => {
@@ -173,16 +191,97 @@ describe('ingestion', () => {
     expect(calls.removed).toEqual([])
     expect(service.state()).toMatchObject({ running: false, error: 'EACCES' })
   })
-  test('rejects a second job and a removal while a job runs', async () => {
+  function gate() {
     let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    const { service } = setup({ disk: { '/a/b/x.md': 'x' }, extract: async () => { await gate; return nothing } })
+    const promise = new Promise<void>((resolve) => { release = resolve })
+    return { promise, release }
+  }
+
+  test('adds files to the queue while a job runs, each file one time', async () => {
+    const block = gate()
+    const disk: Record<string, string> = { '/a/b/x.md': 'x' }
+    const { service, calls } = setup({ disk, extract: async () => { await block.promise; return nothing } })
     await service.start('/a/b')
-    await expect(service.start('/a/b')).rejects.toThrow(BusyError)
+    disk['/a/b/y.md'] = 'y'
+    await service.start('/a/b')
+    expect(service.state()).toMatchObject({ running: true, total: 2, done: 0 })
     await expect(service.remove(['/a/b/x.md'])).rejects.toThrow(BusyError)
-    release()
+    block.release()
     await service.idle()
+    expect(calls.replaced).toEqual(['/a/b/x.md', '/a/b/y.md'])
+    expect(service.state()).toMatchObject({ running: false, total: 2, done: 2 })
     await service.remove(['/a/b/x.md'])
+  })
+
+  test('continues the queue after a restart', async () => {
+    const { service, calls, queue } = setup({ disk: { '/a/b/x.md': 'x', '/a/b/y.md': 'y' }, queue: [{ path: '/a/b/x.md' }, { path: '/a/b/y.md', starts: 2 }] })
+    await service.resume()
+    expect(service.state()).toMatchObject({ running: true, total: 2 })
+    await service.idle()
+    expect(calls.replaced).toEqual(['/a/b/x.md', '/a/b/y.md'])
+    expect(queue).toEqual([])
+  })
+
+  test('fails a file that stopped the application 3 times', async () => {
+    const { service, calls, queue } = setup({ disk: { '/a/b/x.md': 'x' }, queue: [{ path: '/a/b/x.md', starts: 3 }] })
+    await service.resume()
+    await service.idle()
+    expect(calls.failed).toEqual([['/a/b/x.md', 'The application stopped 3 times during the import of this file']])
+    expect(calls.extracted).toEqual([])
+    expect(queue).toEqual([])
+  })
+
+  test('does not process a queued file that is already in the graph', async () => {
+    const { service, calls, queue } = setup({ disk: { '/a/b/x.md': 'x' }, indexed: [{ path: '/a/b/x.md', hash: 'hash:x' }], queue: [{ path: '/a/b/x.md' }] })
+    await service.resume()
+    await service.idle()
+    expect(calls).toMatchObject({ extracted: [], replaced: [] })
+    expect(queue).toEqual([])
+  })
+
+  test('removes a queued file that is not on the disk', async () => {
+    const { service, calls, queue } = setup({ queue: [{ path: '/a/b/x.md' }], missing: ['/a/b/x.md'] })
+    await service.resume()
+    await service.idle()
+    expect(calls).toMatchObject({ removed: ['/a/b/x.md'], failed: [] })
+    expect(queue).toEqual([])
+  })
+
+  test('keeps a file in the queue and tries again when the endpoint does not respond', async () => {
+    let down = 2
+    const seen: (string | undefined)[] = []
+    const context = setup({
+      disk: { '/a/b/x.md': 'x' },
+      extract: async () => {
+        seen.push(context.service.state().error)
+        if (down-- > 0) throw new Unavailable('Connection error.')
+        return nothing
+      },
+    })
+    await context.run()
+    expect(context.waits).toEqual([60_000, 60_000])
+    expect(context.calls.failed).toEqual([])
+    expect(context.calls.replaced).toEqual(['/a/b/x.md'])
+    expect(seen[1]).toBe('Connection error. The application tries again in 60 seconds.')
+    expect(context.service.state().error).toBeUndefined()
+  })
+
+  test('does not count a start when the application stops normally', async () => {
+    const block = gate()
+    const { service, queue } = setup({ disk: { '/a/b/x.md': 'x' }, extract: async () => { await block.promise; return nothing } })
+    await service.start('/a/b')
+    await new Promise(resolve => setTimeout(resolve))
+    expect(queue[0]!.starts).toBe(1)
+    await service.stop()
+    expect(queue[0]!.starts).toBe(0)
+    block.release()
+  })
+
+  test('rejects an import while a removal runs', async () => {
+    const { service } = setup({ disk: { '/a/b/x.md': 'x' } })
+    const removal = service.remove(['/a/b/x.md'])
+    await expect(service.start('/a/b')).rejects.toThrow(BusyError)
+    await removal
   })
   test('can start again after a directory error', async () => {
     const { service } = setup({ scanError: new DirectoryError('no') })
@@ -216,9 +315,9 @@ describe('ingestion', () => {
       ],
       summarize: async (text, topics) => { await gate; return summarize(text, topics) },
     })
-    await service.backfill()
+    await service.resume()
     expect(service.state()).toMatchObject({ running: true, total: 1, done: 0 })
-    await expect(service.start('/a/b')).rejects.toThrow(BusyError)
+    await expect(service.remove(['/a/b/old.md'])).rejects.toThrow(BusyError)
     release()
     await service.idle()
     expect(calls.summaries).toEqual([['/a/b/old.md', 'stored text of /a/b/old.md | History']])
@@ -228,7 +327,7 @@ describe('ingestion', () => {
 
   test('starts no job when each file has a title', async () => {
     const { service } = setup({ indexed: [{ path: '/a/b/done.md', hash: 'h', title: 'Done' }], summarize })
-    await service.backfill()
+    await service.resume()
     expect(service.state()).toMatchObject({ running: false, total: 0 })
     await service.remove(['/a/b/done.md'])
   })

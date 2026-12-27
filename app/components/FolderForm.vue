@@ -31,7 +31,7 @@ function submit() {
       <label for="folder">Folder path</label>
       <div class="row">
         <input id="folder" v-model="directory" type="text" placeholder="/home/me/documents" autocomplete="off">
-        <button type="submit" class="primary" :disabled="job.running">Add folder</button>
+        <button type="submit" class="primary">Add folder</button>
       </div>
       <label class="option"><input v-model="subfolders" type="checkbox"> Include subfolders</label>
     </form>

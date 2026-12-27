@@ -16,7 +16,9 @@ Only `tracing.ts` knows Langfuse. The domain records spans through the `Tracer` 
 
 ## Data flow
 
-Ingestion: directory, files, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
+Ingestion: directory, files, queue of `Pending` nodes, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
+One worker processes the queue. `server/plugins/lifecycle.ts` starts it at the start of the server.
+An adapter reports `Unavailable` if its service does not respond. Then the worker keeps the file and tries again.
 
 Titles and topics: one call for each file to `LLM_INGEST_MODEL`, then `Topic` nodes in Neo4j.
 At the first request after a start, a job does this for the files without a title.
@@ -28,7 +30,7 @@ The answer goes back as one JSON object on each line.
 
 `tracing.ts` records each model call with the OpenInference instrumentation of the Anthropic SDK.
 The domain adds one `chat` span for each question and one `ingest-file` span for each file. Each graph tool gets a `tool` span.
-`server/plugins/tracing.ts` sends the remaining traces when the server stops.
+`server/plugins/lifecycle.ts` sends the remaining traces when the server stops.
 
 ## Server routes
 

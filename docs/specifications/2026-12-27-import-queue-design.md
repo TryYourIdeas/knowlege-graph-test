@@ -1,6 +1,6 @@
 # Import queue design
 
-Status: proposed
+Status: approved
 
 ## Purpose
 
@@ -28,6 +28,7 @@ There is one `Pending` node for each file that waits. It has the path, the direc
 The worker starts when the server starts. It does not wait for a request.
 A file that was in progress starts again. The graph gets a file in one transaction, thus no partial file stays.
 If a file was started 3 times and did not complete, it becomes `failed`. This stops a restart loop.
+A normal stop of the server does not count as a start.
 
 The job for titles and topics starts after the queue is empty.
 

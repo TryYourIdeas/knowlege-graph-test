@@ -24,10 +24,10 @@ test('has a checked box for subfolders below the path, and submits its value', a
   expect(emitted('add')).toEqual([['/d', false]])
 })
 
-test('shows progress and is disabled while a job runs', async () => {
+test('shows progress, and can add a folder while a job runs', async () => {
   const job = { running: true, total: 8, done: 2, revision: 0, failed: [{ path: '/d/bad.pdf', error: 'No text found (scanned PDF?)' }] }
   const { container } = render(FolderForm, { props: { job } })
-  expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(false)
   screen.getByText('Processing 3 of 8 files')
   screen.getByRole('progressbar', { name: 'Processing 3 of 8 files' })
   screen.getByText(/bad\.pdf.*No text found/)

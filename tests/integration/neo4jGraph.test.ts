@@ -102,6 +102,26 @@ describe('neo4j graph', () => {
     expect(await graph.textStart('/d/a', 7)).toBe('first\ns')
   })
 
+  const queued = (path: string, hash = 'h1') => ({ path, directory: '/d', hash })
+
+  test('keeps the import queue in order, with each file one time', async () => {
+    expect(await graph.enqueue([queued('/d/z'), queued('/d/a')])).toBe(2)
+    await graph.changeStarts('/d/z', 1)
+    expect(await graph.enqueue([queued('/d/z'), queued('/d/m')])).toBe(1)
+    expect(await graph.countPending()).toBe(3)
+    expect(await graph.nextPending()).toEqual({ ...queued('/d/z'), starts: 1 })
+    // A new version of the file starts again from zero.
+    await graph.enqueue([queued('/d/z', 'h2')])
+    expect(await graph.nextPending()).toEqual({ ...queued('/d/z', 'h2'), starts: 0 })
+    // The old version does not remove the new one.
+    await graph.dequeue('/d/z', 'h1')
+    expect(await graph.countPending()).toBe(3)
+    await graph.dequeue('/d/z', 'h2')
+    expect((await graph.nextPending())!.path).toBe('/d/a')
+    await graph.removeDocuments(['/d/a', '/d/m'])
+    expect(await graph.nextPending()).toBeUndefined()
+  })
+
   test('returns relationships, chunk hits and chunk text', async () => {
     await addTwo()
     expect(await graph.getRelationships('ada', 10)).toEqual([{ source: 'Ada', type: 'knows', target: 'Babbage', description: 'd', chunkId: 'a-0' }])

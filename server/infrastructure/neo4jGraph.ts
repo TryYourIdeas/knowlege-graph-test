@@ -1,9 +1,11 @@
-import neo4j, { type ManagedTransaction } from 'neo4j-driver'
-import type { GraphRepository } from '../domain/ports'
+import neo4j, { Neo4jError, type ManagedTransaction } from 'neo4j-driver'
+import type { GraphRepository, PendingFile } from '../domain/ports'
 import { normalizeName } from '../domain/text'
 import type { Config } from './config'
+import { reportOutages } from './unavailable'
 
 const SCHEMA = [
+  'CREATE CONSTRAINT pending_path IF NOT EXISTS FOR (p:Pending) REQUIRE p.path IS UNIQUE',
   'CREATE CONSTRAINT document_path IF NOT EXISTS FOR (d:Document) REQUIRE d.path IS UNIQUE',
   'CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (c:Chunk) REQUIRE c.id IS UNIQUE',
   'CREATE CONSTRAINT entity_key IF NOT EXISTS FOR (e:Entity) REQUIRE (e.normalizedName, e.type) IS UNIQUE',
@@ -11,6 +13,9 @@ const SCHEMA = [
   'CREATE FULLTEXT INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON EACH [e.name]',
   'CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]',
 ]
+
+const isOutage = (error: unknown) =>
+  error instanceof Neo4jError && (error.code === 'ServiceUnavailable' || error.code === 'SessionExpired')
 
 /** Quotes each word, so that no character or operator of the Lucene syntax has an effect. */
 function luceneQuery(q: string): string {
@@ -48,6 +53,8 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
     return records.map(r => r.toObject() as T)
   }
 
+  const count = async () => (await query<{ n: number }>('MATCH (p:Pending) RETURN count(p) AS n'))[0]!.n
+
   async function write(work: (tx: ManagedTransaction) => Promise<unknown>) {
     const session = driver.session()
     try {
@@ -57,7 +64,7 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
     }
   }
 
-  return {
+  return reportOutages({
     close: () => driver.close(),
 
     async init() {
@@ -73,6 +80,38 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
          RETURN d.path AS path, d.directory AS directory, d.status AS status, d.error AS error,
            d.addedAt AS addedAt, d.hash AS hash, d.title AS title, collect(t.name) AS topics ORDER BY path`)
       return rows.map(({ error, title, ...row }) => ({ ...row, ...(error && { error }), ...(title && { title }) }))
+    },
+
+    async enqueue(files: Omit<PendingFile, 'starts'>[]) {
+      const before = await count()
+      await query(
+        `OPTIONAL MATCH (last:Pending)
+         WITH coalesce(max(last.position), -1) + 1 AS base
+         UNWIND range(0, size($files) - 1) AS i
+         WITH base + i AS position, $files[i] AS file
+         MERGE (p:Pending {path: file.path})
+           ON CREATE SET p.position = position, p.starts = 0
+         SET p.starts = CASE WHEN p.hash = file.hash THEN p.starts ELSE 0 END,
+           p.hash = file.hash, p.directory = file.directory`,
+        { files })
+      return await count() - before
+    },
+
+    async nextPending() {
+      const [next] = await query<PendingFile>(
+        `MATCH (p:Pending) RETURN p.path AS path, p.directory AS directory, p.hash AS hash, p.starts AS starts
+         ORDER BY p.position LIMIT 1`)
+      return next
+    },
+
+    countPending: () => count(),
+
+    async changeStarts(path: string, by: number) {
+      await query('MATCH (p:Pending {path: $path}) SET p.starts = p.starts + $by', { path, by: neo4j.int(by) })
+    },
+
+    async dequeue(path: string, hash: string) {
+      await query('MATCH (p:Pending {path: $path, hash: $hash}) DELETE p', { path, hash })
     },
 
     async setSummary(path, { title, topics }) {
@@ -154,6 +193,7 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
       await write(async (tx) => {
         await removeContent(tx, paths)
         await tx.run('MATCH (d:Document) WHERE d.path IN $paths DETACH DELETE d', { paths })
+        await tx.run('MATCH (p:Pending) WHERE p.path IN $paths DELETE p', { paths })
       })
     },
 
@@ -195,5 +235,5 @@ export function createNeo4jGraph(cfg: Config['neo4j']): GraphRepository & { clos
         { ids })
       return rows.map(({ page, ...row }) => (page == null ? row : { ...row, page }))
     },
-  }
+  } satisfies GraphRepository & { close(): Promise<void> }, isOutage)
 }
