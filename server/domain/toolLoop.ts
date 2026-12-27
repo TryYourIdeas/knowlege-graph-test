@@ -13,19 +13,20 @@ export function defineTool<S extends z.ZodType, C, R>(
   }
 }
 
-/** Calls the model and runs its tools until it gives an answer. The last call has no tools. */
+/** Calls the model and runs its tools until it gives an answer. The last call must not use tools. */
 export async function runToolLoop(
   call: (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>,
   params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'messages' | 'tool_choice'>,
   messages: Anthropic.MessageParam[],
   runTool: (use: Anthropic.ToolUseBlock) => Promise<Anthropic.ToolResultBlockParam>,
-): Promise<{ text: string } | { stopReason: string | null }> {
+): Promise<{ text: string } | { failure: string }> {
   for (let n = 1; ; n++) {
     const response = await call({ ...params, tool_choice: { type: n === MAX_CALLS ? 'none' : 'auto' }, messages })
     if (response.stop_reason === 'end_turn') {
       return { text: response.content.map(b => (b.type === 'text' ? b.text : '')).join('') }
     }
-    if (response.stop_reason !== 'tool_use' || n === MAX_CALLS) return { stopReason: response.stop_reason }
+    if (response.stop_reason !== 'tool_use') return { failure: `The model stopped without an answer (${response.stop_reason})` }
+    if (n === MAX_CALLS) return { failure: `The model used all ${MAX_CALLS} calls and gave no answer` }
     const results = []
     for (const block of response.content) {
       if (block.type === 'tool_use') results.push(await runTool(block))

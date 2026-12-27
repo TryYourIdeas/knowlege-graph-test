@@ -100,7 +100,7 @@ async function answerQuestion(
     runTool,
   )
   if ('text' in outcome) return finish(outcome.text)
-  emit({ type: 'error', message: `The model stopped without an answer (${outcome.stopReason})` })
+  emit({ type: 'error', message: outcome.failure })
 
   async function finish(text: string) {
     const { answer, chunkIds } = ground(text, retrieved, seenText)

@@ -114,7 +114,7 @@ describe('runAgent', () => {
   test('does not make call 11 when the model still asks for a tool', async () => {
     const { requests, events } = await run(Array.from({ length: 10 }, (_, i) => search(`t${i}`)))
     expect(requests).toHaveLength(10)
-    expect(events.at(-1)).toMatchObject({ type: 'error' })
+    expect(events.at(-1)).toEqual({ type: 'error', message: 'The model used all 10 calls and gave no answer' })
   })
 
   test.each(['refusal', 'max_tokens'] as const)('emits an error on %s and runs no tool', async (stop) => {

@@ -59,7 +59,8 @@ export function createFailureReporter({ source, store, llm, model, now }: Deps) 
         }
       },
     )
-    return ('text' in outcome && outcome.text.trim()) || `The agent gave no analysis (${'stopReason' in outcome ? outcome.stopReason : 'no text'}).`
+    if ('failure' in outcome) return `The agent gave no analysis. ${outcome.failure}.`
+    return outcome.text.trim() || 'The agent gave no analysis.'
   }
 
   return async function run() {
