@@ -9,6 +9,10 @@ function reply(body: any): Block[] {
     const name = /Ada/.test(last.content) ? 'Ada Lovelace' : 'Grace Hopper'
     return [{ type: 'tool_use', id: 'r1', name: 'record_graph', input: { entities: [{ name, type: 'Person', description: 'A pioneer' }], relationships: [] } }]
   }
+  if (body.tools?.[0]?.name === 'record_summary') {
+    const name = /Ada/.test(last.content) ? 'Ada' : 'Grace'
+    return [{ type: 'tool_use', id: 't1', name: 'record_summary', input: { title: `Notes about ${name}`, topics: ['Computing'] } }]
+  }
   if (typeof last.content === 'string') {
     return [{ type: 'tool_use', id: 's1', name: 'search_chunks', input: { query: 'Ada' } }]
   }

@@ -7,21 +7,25 @@ import type { Extraction, FileSource, GraphRepository, Tracer } from '../../serv
 const nothing: Extraction = { entities: [], relationships: [] }
 
 function setup(options: {
-  indexed?: { path: string; hash: string; status?: 'indexed' | 'failed' }[]
+  indexed?: { path: string; hash: string; status?: 'indexed' | 'failed'; title?: string }[]
   disk?: Record<string, string>
   extract?: (text: string) => Promise<Extraction>
   scanError?: Error
   onRead?: () => void
   onSave?: () => void
   tracer?: Tracer
+  summarize?: (text: string, topics: string[]) => Promise<{ title: string; topics: string[] }>
 } = {}) {
-  const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[] }
+  const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][] }
   const disk = options.disk ?? {}
   const graph = {
     listFiles: async () => (options.indexed ?? []).map(f => ({ directory: '/a/b', addedAt: 'then', status: 'indexed' as const, ...f })),
     replaceDocument: async (doc: { path: string }) => { options.onSave?.(); calls.replaced.push(doc.path) },
     markFailed: async (doc: { path: string }, error: string) => { calls.failed.push([doc.path, error]) },
     removeDocuments: async (paths: string[]) => { calls.removed.push(...paths) },
+    setSummary: async (path: string, summary: { title: string }) => { calls.summaries.push([path, summary.title]) },
+    listTopics: async () => ['History'],
+    textStart: async (path: string) => `stored text of ${path}`,
   } as unknown as GraphRepository
   const files: FileSource = {
     async scan(directory) {
@@ -35,6 +39,7 @@ function setup(options: {
     files,
     now: () => 'now',
     tracer: options.tracer,
+    summarize: options.summarize,
     extract: async (text) => {
       calls.extracted.push(text)
       return options.extract ? options.extract(text) : nothing
@@ -168,5 +173,48 @@ describe('ingestion', () => {
     const { service } = setup({ scanError: new DirectoryError('no') })
     await expect(service.start('x')).rejects.toThrow(DirectoryError)
     await expect(service.start('x')).rejects.toThrow(DirectoryError)
+  })
+
+  const summarize = async (text: string, topics: string[]) => ({ title: `${text} | ${topics}`, topics: [] })
+
+  test('gives a new file a title from its text and the current topics', async () => {
+    const { run, calls } = setup({ disk: { '/a/b/x.md': 'x' }, summarize })
+    await run()
+    expect(calls.summaries).toEqual([['/a/b/x.md', 'x | History']])
+  })
+
+  test('keeps a file as indexed when it gets no title', async () => {
+    const { run, calls, service } = setup({ disk: { '/a/b/x.md': 'x' }, summarize: async () => { throw new Error('no') } })
+    await run()
+    expect(calls.failed).toEqual([])
+    expect(service.state().failed).toEqual([{ path: '/a/b/x.md', error: 'No title or topics: no' }])
+  })
+
+  test('fills in only the indexed files without a title, in a job', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { service, calls } = setup({
+      indexed: [
+        { path: '/a/b/old.md', hash: 'h' },
+        { path: '/a/b/done.md', hash: 'h', title: 'Done' },
+        { path: '/a/b/bad.md', hash: 'h', status: 'failed' },
+      ],
+      summarize: async (text, topics) => { await gate; return summarize(text, topics) },
+    })
+    await service.backfill()
+    expect(service.state()).toMatchObject({ running: true, total: 1, done: 0 })
+    await expect(service.start('/a/b')).rejects.toThrow(BusyError)
+    release()
+    await service.idle()
+    expect(calls.summaries).toEqual([['/a/b/old.md', 'stored text of /a/b/old.md | History']])
+    expect(calls.extracted).toEqual([])
+    expect(service.state()).toMatchObject({ running: false, done: 1, revision: 0 })
+  })
+
+  test('starts no job when each file has a title', async () => {
+    const { service } = setup({ indexed: [{ path: '/a/b/done.md', hash: 'h', title: 'Done' }], summarize })
+    await service.backfill()
+    expect(service.state()).toMatchObject({ running: false, total: 0 })
+    await service.remove(['/a/b/done.md'])
   })
 })

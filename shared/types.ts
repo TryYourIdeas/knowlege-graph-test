@@ -4,12 +4,14 @@ export interface FileEntry {
   status: 'indexed' | 'failed'
   error?: string
   addedAt: string
+  title?: string
+  topics: string[]
 }
 
 /** What the job does now with one file. */
 export interface CurrentTask {
   path: string
-  step: 'reading' | 'extracting' | 'saving'
+  step: 'reading' | 'extracting' | 'saving' | 'describing'
   passages?: { done: number; total: number }
 }
 

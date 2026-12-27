@@ -1,6 +1,6 @@
 # File titles and topics design
 
-Status: proposed
+Status: approved
 
 ## Purpose
 
