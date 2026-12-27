@@ -55,6 +55,21 @@ Open `http://127.0.0.1:7474` and sign in with the values of `NEO4J_USER` and `NE
 
 The database keeps the first password that it gets. A change of `.env` does not change it.
 
+## Traces in Langfuse
+
+Langfuse shows what the model receives and returns. This function is optional.
+
+1. Add the keys and passwords to `.env`: `scripts/langfuse-env.sh`.
+2. Start Langfuse: `docker compose --profile langfuse up -d --wait`.
+3. Restart the application.
+4. Open `http://127.0.0.1:7200`.
+5. Sign in with the values of `LANGFUSE_USER_EMAIL` and `LANGFUSE_USER_PASSWORD`.
+
+To stop Langfuse, do this command: `docker compose --profile langfuse stop`. The application continues to operate.
+To stop the traces, delete the value of `LANGFUSE_SECRET_KEY` and restart the application.
+
+> **CAUTION:** TRACES KEEP DOCUMENT TEXT. REMOVAL OF A FILE FROM THE GRAPH DOES NOT DELETE ITS TEXT FROM OLD TRACES.
+
 ## Tests
 
 | Command | Function |

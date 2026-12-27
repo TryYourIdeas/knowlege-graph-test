@@ -4,6 +4,14 @@ import { loadConfig } from '../infrastructure/config'
 import { createFileSource } from '../infrastructure/files'
 import { createLlmClient } from '../infrastructure/llm'
 import { createNeo4jGraph } from '../infrastructure/neo4jGraph'
+import { startTracing } from '../infrastructure/tracing'
+
+let tracing: ReturnType<typeof startTracing> | undefined
+
+/** Sends the traces that are not sent yet. */
+export async function flushTracing() {
+  await tracing?.shutdown().catch(error => console.error(error))
+}
 
 async function create() {
   const config = loadConfig(process.env)
@@ -14,14 +22,17 @@ async function create() {
     await graph.close()
     throw error
   }
+  if (config.langfuse) tracing ??= startTracing(config.langfuse)
+  const tracer = tracing?.tracer
   const llm = createLlmClient(config.llm)
   const ingestion = createIngestionService({
     graph,
     files: createFileSource(),
     extract: text => extractGraph(llm, config.llm.ingestModel, text),
     now: () => new Date().toISOString(),
+    tracer,
   })
-  return { config, graph, llm, ingestion }
+  return { config, graph, llm, ingestion, tracer }
 }
 
 let container: ReturnType<typeof create> | undefined

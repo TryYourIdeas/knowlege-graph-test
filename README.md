@@ -8,6 +8,7 @@ npm install
 cp .env.example .env   # then set the values
 docker compose up -d neo4j
 npm run dev
+# Optional traces: scripts/langfuse-env.sh && docker compose --profile langfuse up -d --wait
 ```
 
 Refer to the [documentation](docs/index.md).

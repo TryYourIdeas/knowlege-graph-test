@@ -1,6 +1,6 @@
 # Langfuse tracing design
 
-Status: proposed
+Status: approved
 
 ## Purpose
 

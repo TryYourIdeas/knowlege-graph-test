@@ -8,7 +8,7 @@ const Body = z.object({
 
 export default defineEventHandler(async (event) => {
   const { messages } = await readValidatedBody(event, Body.parse)
-  const { graph, llm, config } = await useContainer()
+  const { graph, llm, config, tracer } = await useContainer()
   setResponseHeader(event, 'content-type', 'application/x-ndjson; charset=utf-8')
 
   const encoder = new TextEncoder()
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     async start(controller) {
       const emit = (e: ChatEvent) => { if (open) controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`)) }
       try {
-        await runAgent({ llm, graph, model: config.llm.searchModel }, messages, emit)
+        await runAgent({ llm, graph, model: config.llm.searchModel, tracer }, messages, emit)
       } catch (error) {
         console.error(error)
         emit({ type: 'error', message: 'The answer failed. Make sure that the LLM endpoint and Neo4j are available.' })

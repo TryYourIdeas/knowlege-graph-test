@@ -31,7 +31,7 @@ function stream(res: ServerResponse, message: { content: Block[]; stop_reason: s
   res.end()
 }
 
-createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   if (req.method !== 'POST') return res.end('ok')
   let raw = ''
   for await (const part of req) raw += part
@@ -45,4 +45,6 @@ createServer(async (req, res) => {
   if (body.stream) return stream(res, message)
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify(message))
-}).listen(Number(process.env.FAKE_LLM_PORT ?? 7160), '127.0.0.1')
+})
+
+if (import.meta.main) server.listen(Number(process.env.FAKE_LLM_PORT ?? 7160), '127.0.0.1')

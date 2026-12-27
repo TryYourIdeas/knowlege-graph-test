@@ -1,7 +1,7 @@
 import type { JobState } from '../../shared/types'
 import { NoGraphError } from './extraction'
 import { createJobLock } from './jobs'
-import type { Chunk, Extraction, FileSource, GraphRepository } from './ports'
+import { noTracer, type Chunk, type Extraction, type FileSource, type GraphRepository, type Tracer } from './ports'
 import { chunkPages } from './text'
 
 export { BusyError } from './jobs'
@@ -15,11 +15,12 @@ interface Deps {
   files: FileSource
   extract: (text: string) => Promise<Extraction>
   now: () => string
+  tracer?: Tracer
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function createIngestionService({ graph, files, extract, now }: Deps) {
+export function createIngestionService({ graph, files, extract, now, tracer = noTracer }: Deps) {
   const acquire = createJobLock()
   let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
   let job = Promise.resolve()
@@ -52,18 +53,22 @@ export function createIngestionService({ graph, files, extract, now }: Deps) {
 
   async function indexFile(directory: string, file: { path: string; hash: string }, known: boolean) {
     const doc = { path: file.path, directory, addedAt: now() }
-    try {
-      state.current = { path: file.path, step: 'reading' }
-      const chunks = chunkPages(file.path, await files.read(file.path))
-      if (!chunks.length) throw new Error('No text found (scanned PDF?)')
-      const { results, missed } = await extractAll(file.path, chunks)
-      state.current = { path: file.path, step: 'saving' }
-      await graph.replaceDocument({ ...doc, hash: file.hash }, results)
-      if (missed) state.failed.push({ path: file.path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
-    } catch (error) {
-      state.failed.push({ path: file.path, error: message(error) })
-      await graph.markFailed(doc, message(error))
-    }
+    await tracer.span('span', 'ingest-file', file.path, async (output) => {
+      try {
+        state.current = { path: file.path, step: 'reading' }
+        const chunks = chunkPages(file.path, await files.read(file.path))
+        if (!chunks.length) throw new Error('No text found (scanned PDF?)')
+        const { results, missed } = await extractAll(file.path, chunks)
+        state.current = { path: file.path, step: 'saving' }
+        await graph.replaceDocument({ ...doc, hash: file.hash }, results)
+        if (missed) state.failed.push({ path: file.path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
+        output({ passages: chunks.length, withoutGraphData: missed })
+      } catch (error) {
+        state.failed.push({ path: file.path, error: message(error) })
+        output({ error: message(error) })
+        await graph.markFailed(doc, message(error))
+      }
+    })
     // Old content of this file is gone now.
     if (known) state.revision++
   }
