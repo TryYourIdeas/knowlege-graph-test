@@ -94,6 +94,8 @@ rule does not find two different names for the same thing.
    A passage that gives no valid data stays searchable. If all passages of a file fail, the file fails.
 7. It writes the data to Neo4j.
 8. The page shows the progress and the files that failed. A failed file has no content in the graph.
+   Below the progress bar, the page shows the current file and step: read, extract or save.
+   During extraction, it also shows the number of completed passages and the total.
 9. If content leaves the graph, the page clears the conversation.
 
 A new directory does not remove data from other directories. Entities from all

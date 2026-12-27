@@ -25,7 +25,10 @@ export function createIngestionService({ graph, files, extract, now }: Deps) {
   let job = Promise.resolve()
 
   /** A passage without graph data stays searchable. A file where all passages fail is a failed file. */
-  async function extractAll(chunks: Chunk[]) {
+  async function extractAll(path: string, chunks: Chunk[]) {
+    let done = 0
+    const report = () => { state.current = { path, step: 'extracting', passages: { done, total: chunks.length } } }
+    report()
     const results: { chunk: Chunk; extraction: Extraction }[] = []
     const errors: NoGraphError[] = []
     async function one(chunk: Chunk) {
@@ -35,6 +38,9 @@ export function createIngestionService({ graph, files, extract, now }: Deps) {
         if (!(error instanceof NoGraphError)) throw error
         errors.push(error)
         return { chunk, extraction: { entities: [], relationships: [] } }
+      } finally {
+        done++
+        report()
       }
     }
     for (let i = 0; i < chunks.length; i += CONCURRENT_CHUNKS) {
@@ -47,9 +53,11 @@ export function createIngestionService({ graph, files, extract, now }: Deps) {
   async function indexFile(directory: string, file: { path: string; hash: string }, known: boolean) {
     const doc = { path: file.path, directory, addedAt: now() }
     try {
+      state.current = { path: file.path, step: 'reading' }
       const chunks = chunkPages(file.path, await files.read(file.path))
       if (!chunks.length) throw new Error('No text found (scanned PDF?)')
-      const { results, missed } = await extractAll(chunks)
+      const { results, missed } = await extractAll(file.path, chunks)
+      state.current = { path: file.path, step: 'saving' }
       await graph.replaceDocument({ ...doc, hash: file.hash }, results)
       if (missed) state.failed.push({ path: file.path, error: `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` })
     } catch (error) {
@@ -94,7 +102,7 @@ export function createIngestionService({ graph, files, extract, now }: Deps) {
         state.directory = directory
         job = ingest(directory, found)
           .catch((error) => { state.error = message(error) })
-          .finally(() => { state.running = false; release() })
+          .finally(() => { state.running = false; delete state.current; release() })
       } catch (error) {
         state.running = false
         state.error = message(error)
