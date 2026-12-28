@@ -103,18 +103,33 @@ describe('runAgent', () => {
     expect(done).toMatchObject({ grounded: false, sources: [] })
   })
 
-  test('takes the tools away at call 10', async () => {
-    const { requests, done } = await run([...Array.from({ length: 9 }, (_, i) => search(`t${i}`)), answer('Done. [c:x-0]')])
+  // Some model servers ignore tool_choice "none". A plain request gives the model nothing to call.
+  test('makes call 10 a plain request with the question and all results', async () => {
+    const history = [
+      { role: 'user' as const, content: 'Who is Ada?' }, { role: 'assistant' as const, content: 'A writer.' },
+      { role: 'user' as const, content: 'What did she write?' },
+    ]
+    const { requests, done } = await run([...Array.from({ length: 9 }, (_, i) => search(`t${i}`)), answer('Notes. [c:x-0]')], history)
     expect(requests).toHaveLength(10)
     expect(requests[8]!.tool_choice).toEqual({ type: 'auto' })
-    expect(requests[9]!.tool_choice).toEqual({ type: 'none' })
+    const last = requests[9]!
+    expect(last).not.toHaveProperty('tools')
+    expect(last).not.toHaveProperty('tool_choice')
+    expect(last.system).toBe(requests[0]!.system)
+    expect(last.messages).toHaveLength(1)
+    const text = last.messages[0]!.content as string
+    expect(last.messages[0]!.role).toBe('user')
+    expect(text).toContain('Question: Who is Ada?\nAnswer: A writer.\n\nResults of the searches:')
+    expect(text.match(/search_chunks \{"query":"Ada"\}: \[\{"id":"x-0"/g)).toHaveLength(9)
+    // A small model answers what it reads last. The question must not be before the long results.
+    expect(text).toMatch(/You cannot search any more\..*\[c:<chunk id>\]\.\n\nQuestion: What did she write\?$/)
     expect(done).toMatchObject({ grounded: true })
   })
 
   test('does not make call 11 when the model still asks for a tool', async () => {
     const { requests, events } = await run(Array.from({ length: 10 }, (_, i) => search(`t${i}`)))
     expect(requests).toHaveLength(10)
-    expect(events.at(-1)).toMatchObject({ type: 'error' })
+    expect(events.at(-1)).toEqual({ type: 'error', message: 'The model used all 10 calls and gave no answer' })
   })
 
   test.each(['refusal', 'max_tokens'] as const)('emits an error on %s and runs no tool', async (stop) => {

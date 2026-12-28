@@ -90,7 +90,7 @@ The tool is broken.
   test('writes the list when the model gives no analysis', async () => {
     const { run, written, runs } = setup({ replies: [reply([], 'max_tokens')] })
     await run()
-    expect(written[0]![1]).toContain('The agent gave no analysis (max_tokens).')
+    expect(written[0]![1]).toContain('The agent gave no analysis. The model stopped without an answer (max_tokens).')
     expect(written[0]![1]).toContain('(trace t-1)')
     expect(runs).toHaveLength(1)
   })
