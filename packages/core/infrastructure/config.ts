@@ -5,6 +5,8 @@ export interface Config {
   langfuse?: { baseUrl: string; publicKey: string; secretKey: string }
   /** The failure reports. They need Langfuse. */
   reports?: { minutes: number; dir: string }
+  /** The folder of the file copies. */
+  originalsDir: string
 }
 
 const REQUIRED = [
@@ -21,6 +23,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (!(minutes >= 0)) throw new Error('FAILURE_REPORT_MINUTES must be a number of minutes, or 0')
   const dir = env.FAILURE_REPORT_DIR?.trim() || 'docs/feedback/failures'
   return {
+    originalsDir: env.ORIGINALS_DIR?.trim() || 'data/originals',
     ...(baseUrl && publicKey && secretKey && minutes && { reports: { minutes, dir } }),
     ...(baseUrl && publicKey && secretKey && { langfuse: { baseUrl, publicKey, secretKey } }),
     llm: {

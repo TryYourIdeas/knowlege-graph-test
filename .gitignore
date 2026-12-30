@@ -9,3 +9,6 @@ playwright-report
 # Failure reports can contain document text.
 docs/feedback/failures/*
 !docs/feedback/failures/index.md
+# The copies contain your documents.
+data/originals/*
+!data/originals/.gitkeep

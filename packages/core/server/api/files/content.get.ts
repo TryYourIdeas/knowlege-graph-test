@@ -1,10 +1,10 @@
 import { openDocument } from '../../../domain/view'
 
 export default defineEventHandler(async (event) => {
-  const { graph, files } = await useContainer()
+  const { graph, originals } = await useContainer()
   const { path } = getQuery(event)
   const document = typeof path === 'string'
-    ? await openDocument(graph, files, path).catch((error) => { console.error(error) })
+    ? await openDocument(graph, originals, path).catch((error) => { console.error(error) })
     : undefined
   if (!document) throw createError({ statusCode: 404, message: 'The file is not available' })
   setResponseHeaders(event, {

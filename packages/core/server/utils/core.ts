@@ -1,6 +1,7 @@
 import { loadConfig } from '../../infrastructure/config'
 import { createLlmClient } from '../../infrastructure/llm'
 import { createNeo4jGraph } from '../../infrastructure/neo4jGraph'
+import { createOriginalStore } from '../../infrastructure/originals'
 import { startTracing } from '../../infrastructure/tracing'
 
 /** The parts that the container of each application has. */
@@ -16,7 +17,7 @@ export async function openCore() {
     throw error
   }
   if (config.langfuse) tracing ??= startTracing(config.langfuse)
-  return { config, graph, llm: createLlmClient(config.llm), tracer: tracing?.tracer }
+  return { config, graph, llm: createLlmClient(config.llm), originals: createOriginalStore(config.originalsDir), tracer: tracing?.tracer }
 }
 
 /** Sends the traces that are not sent yet. */

@@ -59,3 +59,8 @@ test('reads a text file as one page', async () => {
   await writeFile(join(root, 'a.md'), '# Title')
   expect(await files.read(join(root, 'a.md'))).toEqual([{ text: '# Title' }])
 })
+
+test('hash gives the same value as scan', async () => {
+  await writeFile(join(root, 'a.md'), 'one')
+  expect(await files.hash(join(root, 'a.md'))).toBe((await files.scan(root)).files[0]!.hash)
+})

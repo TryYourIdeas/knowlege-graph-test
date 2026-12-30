@@ -1,7 +1,7 @@
 import type { JobState } from '#core/shared/types'
 import { NoGraphError } from './extraction'
 import { BusyError, createMutex } from './jobs'
-import { noTracer, Unavailable, type Chunk, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
+import { noTracer, Unavailable, type Chunk, type Extraction, type FileSource, type GraphRepository, type OriginalStore, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
 import { chunkPages } from '#core/domain/text'
 
 export { BusyError } from './jobs'
@@ -18,6 +18,7 @@ const RETRY_MS = 60_000
 interface Deps {
   graph: GraphRepository
   files: FileSource
+  originals: OriginalStore
   extract: (text: string) => Promise<Extraction>
   now: () => string
   tracer?: Tracer
@@ -27,7 +28,7 @@ interface Deps {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function createIngestionService({ graph, files, extract, now, tracer = noTracer, summarize, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Deps) {
+export function createIngestionService({ graph, files, originals, extract, now, tracer = noTracer, summarize, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Deps) {
   // Only one change of the graph at a time, also when the user adds a directory during a job.
   const exclusive = createMutex()
   let removing = false
@@ -36,6 +37,18 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
   let untitled: string[] = []
   let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
   let job = Promise.resolve()
+
+  /** Takes files out of the graph, with their copies. */
+  async function drop(paths: string[]) {
+    await graph.removeDocuments(paths)
+    await originals.remove(paths).catch(error => console.error(error))
+  }
+
+  async function saveCopy(path: string) {
+    const bytes = await files.original(path)
+    // The error has no code, so a problem with the copy folder does not look like a deleted file.
+    await originals.save(path, bytes).catch((error) => { throw new Error(`The copy of the file cannot be saved: ${message(error)}`) })
+  }
 
   /** A passage without graph data stays searchable. A file where all passages fail is a failed file. */
   async function extractAll(path: string, chunks: Chunk[]) {
@@ -82,6 +95,7 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     await tracer.span('span', 'ingest-file', path, async (output) => {
       try {
         state.current = { path, step: 'reading' }
+        await saveCopy(path)
         const chunks = chunkPages(path, await files.read(path))
         if (!chunks.length) throw new Error('No text found (scanned PDF?)')
         const { results, missed } = await extractAll(path, chunks)
@@ -99,7 +113,7 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
         // A file that the user deleted is not a failure.
         output({ error: message(error) }, gone ? undefined : message(error))
         if (gone) {
-          await exclusive(() => graph.removeDocuments([path]))
+          await exclusive(() => drop([path]))
         } else {
           state.failed.push({ path, error: message(error) })
           await exclusive(() => graph.markFailed(doc, message(error)))
@@ -185,7 +199,7 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
     // Without subfolders, the scan says nothing about the files in them.
     const scanned = (path: string) => path.startsWith(prefix) && (subfolders || !path.slice(prefix.length).includes('/'))
     const gone = indexed.filter(f => scanned(f.path) && !onDisk.has(f.path)).map(f => f.path)
-    if (gone.length) await graph.removeDocuments(gone)
+    if (gone.length) await drop(gone)
 
     const unchanged = new Set(indexed.filter(f => f.status === 'indexed').map(f => `${f.path}\n${f.hash}`))
     const changed = found.filter(f => !unchanged.has(`${f.path}\n${f.hash}`)).map(f => ({ ...f, directory }))
@@ -228,6 +242,23 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
       })
     },
 
+    /** Makes the copies that do not exist, for files that the disk did not change. */
+    async backfill() {
+      for (const { path } of await graph.listFiles()) {
+        await exclusive(async () => {
+          try {
+            if (await originals.has(path)) return
+            // A removal can occur between two files.
+            const file = (await graph.listFiles()).find(f => f.path === path)
+            if (!file || (file.status === 'indexed' && await files.hash(path) !== file.hash)) return
+            await saveCopy(path)
+          } catch (error) {
+            console.error(`No copy of ${path}: ${message(error)}`)
+          }
+        })
+      }
+    },
+
     /** Call before a normal stop. The file in progress then does not count as a failed start. */
     async stop() {
       if (inProgress) await graph.changeStarts(inProgress, -1)
@@ -237,7 +268,7 @@ export function createIngestionService({ graph, files, extract, now, tracer = no
       if (state.running || removing) throw new BusyError()
       removing = true
       try {
-        await exclusive(() => graph.removeDocuments(paths))
+        await exclusive(() => drop(paths))
         state.revision++
       } finally {
         removing = false

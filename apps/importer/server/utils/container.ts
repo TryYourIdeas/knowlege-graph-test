@@ -13,11 +13,12 @@ export async function closeContainer() {
 }
 
 export const useContainer = lazyContainer(async () => {
-  const { config, graph, llm, tracer } = await openCore()
+  const { config, graph, llm, originals, tracer } = await openCore()
   const files = createFileSource()
   const ingestion = createIngestionService({
     graph,
     files,
+    originals,
     extract: text => extractGraph(llm, config.llm.ingestModel, text),
     summarize: (text, topics) => summarizeDocument(llm, config.llm.ingestModel, text, topics),
     now: () => new Date().toISOString(),
@@ -25,6 +26,8 @@ export const useContainer = lazyContainer(async () => {
   })
   // The queue of the last run continues, and files without a title get one.
   await ingestion.resume().catch(error => console.error(error))
+  // Files that were imported before the copies existed get one.
+  void ingestion.backfill().catch(error => console.error(error))
   stopIngestion = () => ingestion.stop()
-  return { config, graph, files, ingestion, tracer }
+  return { config, graph, originals, ingestion, tracer }
 })

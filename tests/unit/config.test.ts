@@ -11,7 +11,9 @@ describe('loadConfig', () => {
     expect(loadConfig(full)).toEqual({
       llm: { baseUrl: 'http://h:1', apiKey: 'k', ingestModel: 'i', searchModel: 's' },
       neo4j: { uri: 'bolt://n', user: 'u', password: 'p' },
+      originalsDir: 'data/originals',
     })
+    expect(loadConfig({ ...full, ORIGINALS_DIR: '/data/originals' }).originalsDir).toBe('/data/originals')
   })
   const keys = { LANGFUSE_BASE_URL: 'http://l:1', LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
   test('turns tracing on only with all three Langfuse variables', () => {
