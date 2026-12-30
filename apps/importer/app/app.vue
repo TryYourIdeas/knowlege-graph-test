@@ -13,7 +13,7 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div class="app">
+  <div class="app importer">
     <header><h1>Knowledge graph importer</h1></header>
     <main>
       <section class="documents" aria-labelledby="documents-title">
