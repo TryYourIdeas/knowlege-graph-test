@@ -1,6 +1,31 @@
 services:
+  # The search application. The importer runs on the host: npm run dev:importer
+  search:
+    build: .
+    ports:
+      - "127.0.0.1:7100:3000"
+    env_file: .env
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      # In the container, localhost is not the host.
+      LLM_BASE_URL: ${SEARCH_LLM_BASE_URL:-${LLM_BASE_URL:-}}
+      LANGFUSE_BASE_URL: ${LANGFUSE_SECRET_KEY:+http://langfuse-web:3000}
+      ORIGINALS_DIR: /data/originals
+      FAILURE_REPORT_DIR: /data/failures
+    # The user that owns the two folders on the host.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    volumes:
+      - ./data/originals:/data/originals:ro
+      - ./docs/feedback/failures:/data/failures
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      neo4j: { condition: service_healthy }
+    restart: unless-stopped
+
   neo4j:
     image: neo4j:5.26-community
+    restart: unless-stopped
     ports:
       - "127.0.0.1:7474:7474"
       - "127.0.0.1:7475:7687"
@@ -29,11 +54,10 @@ services:
       retries: 30
 
   # Traces of the model calls. Based on the compose file of github.com/jlabrada71/langfuse.
-  # Start: scripts/langfuse-env.sh, then docker compose --profile langfuse up -d --wait
+  # Before the first start: scripts/langfuse-env.sh
   # Only the web page has a port on the host.
   langfuse-web:
     image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4.106.0}
-    profiles: [langfuse]
     restart: always
     depends_on: &langfuse-depends-on
       langfuse-postgres: { condition: service_healthy }
@@ -89,14 +113,12 @@ services:
 
   langfuse-worker:
     image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4.106.0}
-    profiles: [langfuse]
     restart: always
     depends_on: *langfuse-depends-on
     environment: *langfuse-env
 
   langfuse-clickhouse:
     image: docker.io/clickhouse/clickhouse-server:26.3.62.3
-    profiles: [langfuse]
     restart: always
     user: "101:101"
     environment:
@@ -113,7 +135,6 @@ services:
 
   langfuse-minio:
     image: cgr.dev/chainguard/minio
-    profiles: [langfuse]
     restart: always
     entrypoint: sh
     command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
@@ -129,7 +150,6 @@ services:
 
   langfuse-redis:
     image: docker.io/redis:7
-    profiles: [langfuse]
     restart: always
     command: --requirepass ${LANGFUSE_REDIS_PASSWORD:-} --maxmemory-policy noeviction
     volumes:
@@ -141,7 +161,6 @@ services:
 
   langfuse-postgres:
     image: docker.io/postgres:17
-    profiles: [langfuse]
     restart: always
     environment:
       POSTGRES_USER: postgres

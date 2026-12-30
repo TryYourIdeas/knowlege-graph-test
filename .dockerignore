@@ -1,0 +1,13 @@
+.env
+.git
+.superpowers
+data
+docs
+node_modules
+**/node_modules
+**/.nuxt
+**/.output
+.output
+.nuxt
+test-results
+playwright-report
