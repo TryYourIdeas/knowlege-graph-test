@@ -1,6 +1,6 @@
 # Design: importer application and search application
 
-Status: not approved.
+Status: approved on 2026-12-30.
 
 ## Purpose
 
