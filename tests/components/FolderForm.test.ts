@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import FolderForm from '../../app/components/FolderForm.vue'
+import FolderForm from '../../apps/search/app/components/FolderForm.vue'
 import { expectAccessible } from './setup'
 
 const idle = { running: false, total: 0, done: 0, revision: 0, failed: [] }

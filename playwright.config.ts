@@ -8,7 +8,7 @@ export default defineConfig({
   webServer: [
     { command: 'node tests/e2e/fakeLlm.ts', url: 'http://127.0.0.1:7160', reuseExistingServer: false },
     {
-      command: 'npm run build && node .output/server/index.mjs',
+      command: 'npm run build && node apps/search/.output/server/index.mjs',
       url: 'http://127.0.0.1:7150',
       reuseExistingServer: false,
       timeout: 180_000,

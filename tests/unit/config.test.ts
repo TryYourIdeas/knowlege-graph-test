@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { loadConfig } from '../../server/infrastructure/config'
+import { loadConfig } from '#core/infrastructure/config'
 
 const full = {
   LLM_BASE_URL: 'http://h:1', LLM_API_KEY: 'k', LLM_INGEST_MODEL: 'i', LLM_SEARCH_MODEL: 's',

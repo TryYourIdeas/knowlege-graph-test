@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import FileIndex from '../../app/components/FileIndex.vue'
+import FileIndex from '#core/app/components/FileIndex.vue'
 import { expectAccessible } from './setup'
 
 const files = [

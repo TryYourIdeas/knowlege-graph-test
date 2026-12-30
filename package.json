@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nuxt dev --host 127.0.0.1 --port 7100",
-    "build": "nuxt build",
-    "start": "HOST=127.0.0.1 PORT=7100 node --env-file=.env .output/server/index.mjs",
+    "dev:search": "nuxt dev apps/search --host 127.0.0.1 --port 7100 --dotenv ../../.env",
+    "build": "nuxt build apps/search",
+    "start:search": "HOST=127.0.0.1 PORT=7100 node --env-file=.env apps/search/.output/server/index.mjs",
     "test": "vitest run --project unit --project components",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck apps/search"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -38,5 +38,9 @@
     "vue": "^3.5.48",
     "vue-router": "^5.7.6",
     "zod": "^4.6.7"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

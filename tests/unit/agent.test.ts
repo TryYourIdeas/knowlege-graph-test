@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import type { ChatEvent } from '../../shared/types'
-import { runAgent } from '../../server/domain/agent'
-import type { GraphRepository } from '../../server/domain/ports'
+import type { ChatEvent } from '#core/shared/types'
+import { runAgent } from '../../apps/search/server/domain/agent'
+import type { GraphRepository } from '#core/domain/ports'
 import { fakeLlm, fakeTracer, reply, textBlock, toolUse } from './fakes'
 
 const graph = {

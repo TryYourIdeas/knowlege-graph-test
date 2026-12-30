@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { extractGraph, NoGraphError } from '../../server/domain/extraction'
+import { extractGraph, NoGraphError } from '../../apps/search/server/domain/extraction'
 import { fakeLlm, reply, textBlock, toolUse } from './fakes'
 
 const ada = { name: 'Ada', type: 'Person', description: 'A mathematician' }

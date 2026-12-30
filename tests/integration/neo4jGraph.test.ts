@@ -1,7 +1,7 @@
 import neo4j from 'neo4j-driver'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
-import type { Chunk, Extraction } from '../../server/domain/ports'
-import { createNeo4jGraph } from '../../server/infrastructure/neo4jGraph'
+import type { Chunk, Extraction } from '#core/domain/ports'
+import { createNeo4jGraph } from '#core/infrastructure/neo4jGraph'
 
 // Only the test database. The user's database is on port 7475.
 const cfg = { uri: 'bolt://localhost:7476', user: 'neo4j', password: 'test-password' }

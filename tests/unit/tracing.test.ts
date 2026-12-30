@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net'
 import { ExportResultCode } from '@opentelemetry/core'
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace-base'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { createLlmClient } from '../../server/infrastructure/llm'
-import { startTracing, untraced } from '../../server/infrastructure/tracing'
+import { createLlmClient } from '#core/infrastructure/llm'
+import { startTracing, untraced } from '#core/infrastructure/tracing'
 import { server } from '../e2e/fakeLlm'
 
 const spans: ReadableSpan[] = []

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { openDocument } from '../../server/domain/view'
-import type { FileSource, GraphRepository } from '../../server/domain/ports'
+import { openDocument } from '#core/domain/view'
+import type { FileSource, GraphRepository } from '#core/domain/ports'
 
 const graph = { listFiles: async () => [{ path: '/d/a.pdf' }, { path: '/d/b.md' }] } as unknown as GraphRepository
 const read: string[] = []

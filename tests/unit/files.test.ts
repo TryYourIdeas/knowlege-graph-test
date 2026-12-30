@@ -2,8 +2,8 @@ import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { DirectoryError } from '../../server/domain/ingestion'
-import { createFileSource } from '../../server/infrastructure/files'
+import { DirectoryError } from '../../apps/search/server/domain/ingestion'
+import { createFileSource } from '../../apps/search/server/infrastructure/files'
 import { pdfWithText } from './pdf'
 
 let root: string

@@ -1,8 +1,8 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
-import { Unavailable } from '../../server/domain/ports'
-import { createLlmClient } from '../../server/infrastructure/llm'
+import { Unavailable } from '#core/domain/ports'
+import { createLlmClient } from '#core/infrastructure/llm'
 
 let server: Server
 let seen: { url?: string; headers: IncomingHttpHeaders }

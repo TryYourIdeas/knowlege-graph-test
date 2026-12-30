@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { useFiles } from '../../app/composables/useFiles'
+import { useFiles } from '../../apps/search/app/composables/useFiles'
 import './setup'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })

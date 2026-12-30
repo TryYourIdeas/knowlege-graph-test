@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { BusyError, createIngestionService, DirectoryError } from '../../server/domain/ingestion'
-import { NoGraphError } from '../../server/domain/extraction'
+import { BusyError, createIngestionService, DirectoryError } from '../../apps/search/server/domain/ingestion'
+import { NoGraphError } from '../../apps/search/server/domain/extraction'
 import { fakeTracer } from './fakes'
-import { Unavailable, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Tracer } from '../../server/domain/ports'
+import { Unavailable, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Tracer } from '#core/domain/ports'
 
 const nothing: Extraction = { entities: [], relationships: [] }
 

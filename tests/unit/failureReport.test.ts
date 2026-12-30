@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { createFailureReporter } from '../../server/domain/failureReport'
-import type { Failure, FailureSource, ReportStore } from '../../server/domain/ports'
+import { createFailureReporter } from '../../apps/search/server/domain/failureReport'
+import type { Failure, FailureSource, ReportStore } from '#core/domain/ports'
 import { fakeLlm, reply, textBlock, toolUse } from './fakes'
 
 const failure: Failure = { time: '2026-12-27T10:00:00.000Z', name: 'search_chunks', reason: 'The tool failed:\nboom', traceId: 't-1' }

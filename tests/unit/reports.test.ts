@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createReportStore } from '../../server/infrastructure/reportStore'
-import { repeatEvery } from '../../server/infrastructure/schedule'
+import { createReportStore } from '../../apps/search/server/infrastructure/reportStore'
+import { repeatEvery } from '../../apps/search/server/infrastructure/schedule'
 
 afterEach(() => { vi.useRealTimers() })
 

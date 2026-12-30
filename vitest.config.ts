@@ -2,7 +2,7 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
-const alias = { '#shared': fileURLToPath(new URL('./shared', import.meta.url)) }
+const alias = { '#core': fileURLToPath(new URL('./packages/core', import.meta.url)) }
 
 export default defineConfig({
   test: {

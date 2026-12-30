@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isAllowed } from '../../server/utils/isAllowed'
+import { isAllowed } from '#core/server/utils/isAllowed'
 
 describe('isAllowed', () => {
   test.each(['localhost:3000', '127.0.0.1:3000', '[::1]:3000', 'localhost'])('accepts a GET for %s', (host) => {
