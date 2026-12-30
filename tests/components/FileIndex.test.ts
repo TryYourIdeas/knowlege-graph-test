@@ -140,3 +140,11 @@ test('without a removal function there is no removal button', () => {
   expect(screen.queryByRole('button', { name: 'Remove selected' })).toBeNull()
   screen.getByRole('checkbox', { name: 'Select Notes on engines' })
 })
+
+test.each([
+  ['with', vi.fn(async () => true), 'No files. Add a folder.'],
+  ['without', undefined, 'No files. Add them in the importer.'],
+])('an empty list %s a removal function says where to add files', (_name, remove, text) => {
+  render(FileIndex, { props: { files: [], remove } })
+  screen.getByText(text)
+})

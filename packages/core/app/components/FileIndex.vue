@@ -98,7 +98,7 @@ async function removeSelected() {
           </tr>
         </tbody>
       </table>
-      <p v-if="!files.length" class="muted">No files. Add a folder.</p>
+      <p v-if="!files.length" class="muted">No files. {{ remove ? 'Add a folder.' : 'Add them in the importer.' }}</p>
       <p v-else-if="!shown.length" class="muted">No file matches the filter.</p>
     </div>
     <div class="actions">

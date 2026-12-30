@@ -44,12 +44,6 @@ export function createIngestionService({ graph, files, originals, extract, now, 
     await originals.remove(paths).catch(error => console.error(error))
   }
 
-  async function saveCopy(path: string) {
-    const bytes = await files.original(path)
-    // The error has no code, so a problem with the copy folder does not look like a deleted file.
-    await originals.save(path, bytes).catch((error) => { throw new Error(`The copy of the file cannot be saved: ${message(error)}`) })
-  }
-
   /** A passage without graph data stays searchable. A file where all passages fail is a failed file. */
   async function extractAll(path: string, chunks: Chunk[]) {
     let done = 0
@@ -95,7 +89,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
     await tracer.span('span', 'ingest-file', path, async (output) => {
       try {
         state.current = { path, step: 'reading' }
-        await saveCopy(path)
+        await originals.save(path)
         const chunks = chunkPages(path, await files.read(path))
         if (!chunks.length) throw new Error('No text found (scanned PDF?)')
         const { results, missed } = await extractAll(path, chunks)
@@ -251,7 +245,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
             // A removal can occur between two files.
             const file = (await graph.listFiles()).find(f => f.path === path)
             if (!file || (file.status === 'indexed' && await files.hash(path) !== file.hash)) return
-            await saveCopy(path)
+            await originals.save(path)
           } catch (error) {
             console.error(`No copy of ${path}: ${message(error)}`)
           }

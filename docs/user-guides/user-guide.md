@@ -35,11 +35,12 @@ To start the search application without a container, stop the `search` service f
 ## File copies
 
 The importer keeps a copy of each file in `data/originals`. The search application opens files from these copies.
-Thus you can open a file when the importer is stopped. `ORIGINALS_DIR` in `.env` changes the folder for the importer
-and for `npm run dev:search`. The container always uses `data/originals`.
+Thus you can open a file when the importer is stopped. `ORIGINALS_DIR` in `.env` changes the folder.
+After a change, do `docker compose up -d` again. Only your user can read the copies.
 
 For files that you imported before, the importer makes the copies at its next start.
-It cannot make a copy of a file that changed or is gone. Add the directory again for that file.
+It cannot make a copy of a file that changed. Add the directory again for that file.
+It cannot make a copy of a file that is gone from the disk. If you add its directory again, the file leaves the graph.
 
 > **CAUTION:** THE FOLDER KEEPS THE FULL CONTENT OF YOUR DOCUMENTS. PROTECT IT AS YOU PROTECT THE DOCUMENTS.
 

@@ -15,7 +15,10 @@ services:
     # The user that owns the two folders on the host.
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     volumes:
-      - ./data/originals:/data/originals:ro
+      - type: bind
+        source: ${ORIGINALS_DIR:-./data/originals}
+        target: /data/originals
+        read_only: true
       - ./docs/feedback/failures:/data/failures
     extra_hosts:
       - "host.docker.internal:host-gateway"

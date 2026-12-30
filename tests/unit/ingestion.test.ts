@@ -29,7 +29,8 @@ function setup(options: {
   const events: string[] = []
   const originals: OriginalStore = {
     async save(path) {
-      if (options.copyError === path) throw new Error('read-only file system')
+      if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+      if (options.copyError === path) throw new Error('The copy of the file cannot be saved: read-only file system')
       events.push(`copy ${path}`)
       copies.add(path)
     },
@@ -65,10 +66,6 @@ function setup(options: {
       options.onRead?.()
       if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
       return [{ text: disk[path]! }]
-    },
-    original: async (path) => {
-      if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
-      return Buffer.from(disk[path]!)
     },
     hash: async path => `hash:${disk[path]}`,
   }

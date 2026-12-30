@@ -76,14 +76,14 @@ export interface FileSource {
   /** Returns canonical paths. Rejects if it cannot read a part of the directory. */
   scan(directory: string, subfolders?: boolean): Promise<{ directory: string; files: { path: string; hash: string }[] }>
   read(path: string): Promise<{ text: string; page?: number }[]>
-  original(path: string): Promise<Buffer>
   /** The same value as the hash that `scan` gives. */
   hash(path: string): Promise<string>
 }
 
 /** A copy of each imported file, which the two applications can read. */
 export interface OriginalStore {
-  save(path: string, bytes: Uint8Array): Promise<void>
+  /** Copies the file at `path`. An absent file gives an error with the code ENOENT. */
+  save(path: string): Promise<void>
   read(path: string): Promise<Buffer>
   has(path: string): Promise<boolean>
   remove(paths: string[]): Promise<void>
