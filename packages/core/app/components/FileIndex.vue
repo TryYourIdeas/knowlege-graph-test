@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import type { FileEntry } from '../../shared/types'
 
-const props = defineProps<{ files: FileEntry[]; busy: boolean; remove: (paths: string[]) => Promise<boolean> }>()
+/** Without `remove`, the list has no removal button. */
+const props = defineProps<{ files: FileEntry[]; busy?: boolean; remove?: (paths: string[]) => Promise<boolean> }>()
 const emit = defineEmits<{ removed: [] }>()
 /** The page also uses the selection, to limit the chat. */
 const selected = defineModel<string[]>('selected', { default: () => [] })
@@ -11,7 +12,6 @@ watch(() => props.files, (files) => {
   const paths = new Set(files.map(f => f.path))
   selected.value = selected.value.filter(p => paths.has(p))
 })
-
 
 const name = (file: FileEntry) =>
   file.path.startsWith(`${file.directory}/`) ? file.path.slice(file.directory.length + 1) : file.path
@@ -54,7 +54,7 @@ async function removeSelected() {
   const paths = [...selected.value]
   const warning = hidden.value ? ` ${hidden.value} of them ${hidden.value === 1 ? 'is' : 'are'} hidden by the filter.` : ''
   if (!window.confirm(`Remove ${paths.length} file(s) from the graph?${warning} The files on disk do not change.`)) return
-  if (await props.remove(paths)) {
+  if (await props.remove!(paths)) {
     selected.value = []
     emit('removed')
   }
@@ -102,7 +102,7 @@ async function removeSelected() {
       <p v-else-if="!shown.length" class="muted">No file matches the filter.</p>
     </div>
     <div class="actions">
-      <button type="button" class="danger" :disabled="busy || !selected.length" @click="removeSelected">Remove selected</button>
+      <button v-if="remove" type="button" class="danger" :disabled="busy || !selected.length" @click="removeSelected">Remove selected</button>
       <span class="muted">{{ selected.length }} selected{{ hidden ? ` (${hidden} hidden by the filter)` : '' }}</span>
     </div>
   </div>

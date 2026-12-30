@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { summarizeDocument } from '../../apps/search/server/domain/summary'
+import { summarizeDocument } from '../../apps/importer/domain/summary'
 import { fakeLlm, reply, textBlock, toolUse } from './fakes'
 
 const record = (input: unknown) => reply([toolUse('record_summary', input)])

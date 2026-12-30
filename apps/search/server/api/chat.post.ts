@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ChatEvent } from '#core/shared/types'
-import { runAgent } from '../domain/agent'
+import { runAgent } from '../../domain/agent'
 
 const Body = z.object({
   files: z.array(z.string()).optional(),

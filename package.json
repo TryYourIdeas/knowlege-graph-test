@@ -3,13 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:importer": "nuxt dev apps/importer --host 127.0.0.1 --port 7110 --dotenv ../../.env",
     "dev:search": "nuxt dev apps/search --host 127.0.0.1 --port 7100 --dotenv ../../.env",
-    "build": "nuxt build apps/search",
+    "build": "nuxt build apps/importer && nuxt build apps/search",
+    "start:importer": "HOST=127.0.0.1 PORT=7110 node --env-file=.env apps/importer/.output/server/index.mjs",
     "start:search": "HOST=127.0.0.1 PORT=7100 node --env-file=.env apps/search/.output/server/index.mjs",
     "test": "vitest run --project unit --project components",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
-    "typecheck": "nuxt typecheck apps/search"
+    "typecheck": "nuxt typecheck apps/importer && nuxt typecheck apps/search"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

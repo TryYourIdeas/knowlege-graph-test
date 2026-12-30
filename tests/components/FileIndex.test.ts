@@ -134,3 +134,9 @@ test('selects and clears only the files that the filter shows', async () => {
   await userEvent.click(all())
   expect(selection()).toEqual([files[1]!.path])
 })
+
+test('without a removal function there is no removal button', () => {
+  render(FileIndex, { props: { files } })
+  expect(screen.queryByRole('button', { name: 'Remove selected' })).toBeNull()
+  screen.getByRole('checkbox', { name: 'Select Notes on engines' })
+})

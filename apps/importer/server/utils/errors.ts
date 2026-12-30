@@ -1,4 +1,4 @@
-import { BusyError, DirectoryError } from '../domain/ingestion'
+import { BusyError, DirectoryError } from '../../domain/ingestion'
 
 export function toHttpError(error: unknown) {
   if (error instanceof DirectoryError) return createError({ statusCode: 400, message: error.message })

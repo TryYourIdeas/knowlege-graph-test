@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '#core/shared/types'
-import { runAgent } from '../../apps/search/server/domain/agent'
+import { runAgent } from '../../apps/search/domain/agent'
 import type { GraphRepository } from '#core/domain/ports'
 import { fakeLlm, fakeTracer, reply, textBlock, toolUse } from './fakes'
 

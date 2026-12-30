@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { createFailureReporter } from '../../apps/search/server/domain/failureReport'
+import { createFailureReporter } from '../../apps/search/domain/failureReport'
 import type { Failure, FailureSource, ReportStore } from '#core/domain/ports'
 import { fakeLlm, reply, textBlock, toolUse } from './fakes'
 

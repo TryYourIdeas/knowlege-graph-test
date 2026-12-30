@@ -1,9 +1,9 @@
-import { createFailureReporter } from '../domain/failureReport'
+import { createFailureReporter } from '../../domain/failureReport'
 import { loadConfig } from '#core/infrastructure/config'
-import { createLangfuseFailures } from '../infrastructure/langfuseFailures'
+import { createLangfuseFailures } from '../../infrastructure/langfuseFailures'
 import { createLlmClient } from '#core/infrastructure/llm'
-import { createReportStore } from '../infrastructure/reportStore'
-import { repeatEvery } from '../infrastructure/schedule'
+import { createReportStore } from '../../infrastructure/reportStore'
+import { repeatEvery } from '../../infrastructure/schedule'
 import { untraced } from '#core/infrastructure/tracing'
 
 /** Starts the hourly failure report. It does not need Neo4j. Returns a stop function. */
