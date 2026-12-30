@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { createLangfuseFailures } from '../../server/infrastructure/langfuseFailures'
+import { createLangfuseFailures } from '../../apps/search/infrastructure/langfuseFailures'
 
 let requests: { url: URL; authorization?: string }[] = []
 let pages: unknown[] = []

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ground } from '../../server/domain/grounding'
+import { ground } from '../../apps/search/domain/grounding'
 
 test('numbers citations in order of first use and removes unknown ids', () => {
   expect(ground('A [c:x-0] B [c:bad-1] C [c:x-0]', new Set(['x-0'])))

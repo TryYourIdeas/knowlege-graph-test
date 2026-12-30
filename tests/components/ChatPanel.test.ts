@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { nextTick } from 'vue'
-import ChatPanel from '../../app/components/ChatPanel.vue'
+import ChatPanel from '../../apps/search/app/components/ChatPanel.vue'
 import { expectAccessible } from './setup'
 
 /** A fetch whose response body the test feeds in pieces. */

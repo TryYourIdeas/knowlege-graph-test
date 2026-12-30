@@ -5,6 +5,7 @@
 | Term | Meaning |
 | --- | --- |
 | Document | A file that the user added |
+| File copy | The saved content of a document, which the two applications open |
 | Chunk | A passage of a document, with a maximum of 2000 characters |
 | Entity | A person, organization, place, product, concept, event, technology or other thing |
 | Relationship | A connection between two entities that one chunk states |
@@ -22,6 +23,7 @@ A `MENTIONS` item keeps the description that one chunk gives. A `RELATES_TO` ite
 
 - Entities with the same normalized name and the same type are one entity.
 - A file has one entry, because its path is unique.
+- A document has a maximum of one file copy. The copy goes when the document leaves the graph.
 - A failed file has no chunks. The next add processes it again.
 - When the user removes a document, its chunks, descriptions and relationships go.
 - An entity goes when no chunk mentions it.

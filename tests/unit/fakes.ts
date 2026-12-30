@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { LlmClient, Tracer } from '../../server/domain/ports'
+import type { LlmClient, Tracer } from '#core/domain/ports'
 
 export const toolUse = (name: string, input: unknown, id = 't1') =>
   ({ type: 'tool_use', id, name, input }) as Anthropic.ToolUseBlock

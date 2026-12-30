@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { loadConfig } from '../../server/infrastructure/config'
+import { loadConfig } from '#core/infrastructure/config'
 
 const full = {
   LLM_BASE_URL: 'http://h:1', LLM_API_KEY: 'k', LLM_INGEST_MODEL: 'i', LLM_SEARCH_MODEL: 's',
@@ -11,7 +11,9 @@ describe('loadConfig', () => {
     expect(loadConfig(full)).toEqual({
       llm: { baseUrl: 'http://h:1', apiKey: 'k', ingestModel: 'i', searchModel: 's' },
       neo4j: { uri: 'bolt://n', user: 'u', password: 'p' },
+      originalsDir: 'data/originals',
     })
+    expect(loadConfig({ ...full, ORIGINALS_DIR: '/data/originals' }).originalsDir).toBe('/data/originals')
   })
   const keys = { LANGFUSE_BASE_URL: 'http://l:1', LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
   test('turns tracing on only with all three Langfuse variables', () => {

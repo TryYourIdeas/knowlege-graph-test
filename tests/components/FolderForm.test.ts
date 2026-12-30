@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import FolderForm from '../../app/components/FolderForm.vue'
+import FolderForm from '../../apps/importer/app/components/FolderForm.vue'
 import { expectAccessible } from './setup'
 
 const idle = { running: false, total: 0, done: 0, revision: 0, failed: [] }
@@ -30,6 +30,7 @@ test('shows progress, and can add a folder while a job runs', async () => {
   expect((screen.getByRole('button', { name: 'Add folder' }) as HTMLButtonElement).disabled).toBe(false)
   screen.getByText('Processing 3 of 8 files')
   screen.getByRole('progressbar', { name: 'Processing 3 of 8 files' })
+  screen.getByText('25%')
   screen.getByText(/bad\.pdf.*No text found/)
   await expectAccessible(container)
 })
@@ -48,4 +49,9 @@ test.each([
 test('shows the server error and the job error', () => {
   render(FolderForm, { props: { job: { ...idle, error: 'EACCES: permission denied' }, error: 'Directory not found: /x' } })
   expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual(['Directory not found: /x', 'EACCES: permission denied'])
+})
+
+test('shows no percentage before the folder is read', () => {
+  render(FolderForm, { props: { job: { ...idle, running: true } } })
+  expect(screen.queryByText(/%/)).toBeNull()
 })

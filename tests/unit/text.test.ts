@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { chunkId, chunkPages, normalizeName } from '../../server/domain/text'
+import { chunkId, chunkPages, normalizeName } from '#core/domain/text'
 
 describe('chunkPages', () => {
   test('gives 3 chunks for 5000 characters, none longer than the size', () => {

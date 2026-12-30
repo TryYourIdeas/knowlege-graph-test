@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { BusyError, createIngestionService, DirectoryError } from '../../server/domain/ingestion'
-import { NoGraphError } from '../../server/domain/extraction'
+import { BusyError, createIngestionService, DirectoryError } from '../../apps/importer/domain/ingestion'
+import { NoGraphError } from '../../apps/importer/domain/extraction'
 import { fakeTracer } from './fakes'
-import { Unavailable, type Extraction, type FileSource, type GraphRepository, type PendingFile, type Tracer } from '../../server/domain/ports'
+import { Unavailable, type Extraction, type FileSource, type GraphRepository, type OriginalStore, type PendingFile, type Tracer } from '#core/domain/ports'
 
 const nothing: Extraction = { entities: [], relationships: [] }
 
@@ -16,12 +16,28 @@ function setup(options: {
   queue?: (Partial<PendingFile> & { path: string })[]
   missing?: string[]
   tracer?: Tracer
+  copies?: string[]
+  copyError?: string
+  listed?: () => void
   summarize?: (text: string, topics: string[]) => Promise<{ title: string; topics: string[] }>
 } = {}) {
   const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][], scanned: [] as boolean[] }
   const disk = options.disk ?? {}
   const queue: PendingFile[] = (options.queue ?? []).map(f => ({ directory: '/a/b', hash: `hash:${disk[f.path]}`, starts: 0, ...f }))
   const waits: number[] = []
+  const copies = new Set(options.copies)
+  const events: string[] = []
+  const originals: OriginalStore = {
+    async save(path) {
+      if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+      if (options.copyError === path) throw new Error('The copy of the file cannot be saved: read-only file system')
+      events.push(`copy ${path}`)
+      copies.add(path)
+    },
+    read: async () => Buffer.from(''),
+    has: async path => copies.has(path),
+    remove: async (paths) => { for (const path of paths) copies.delete(path) },
+  }
   const graph = {
     async enqueue(found: Omit<PendingFile, 'starts'>[]) {
       const added = found.filter(f => !queue.some(q => q.path === f.path))
@@ -51,21 +67,24 @@ function setup(options: {
       if (options.missing?.includes(path)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
       return [{ text: disk[path]! }]
     },
+    hash: async path => `hash:${disk[path]}`,
   }
   const service = createIngestionService({
     graph,
     files,
+    originals,
     now: () => 'now',
     wait: async (ms) => { waits.push(ms) },
     tracer: options.tracer,
     summarize: options.summarize,
     extract: async (text) => {
       calls.extracted.push(text)
+      events.push('extract')
       return options.extract ? options.extract(text) : nothing
     },
   })
   const run = async (dir = '/a/b') => { await service.start(dir); await service.idle() }
-  return { service, calls, run, queue, waits }
+  return { service, calls, run, queue, waits, copies, events }
 }
 
 describe('ingestion', () => {
@@ -348,5 +367,57 @@ describe('ingestion', () => {
     await service.resume()
     expect(service.state()).toMatchObject({ running: false, total: 0 })
     await service.remove(['/a/b/done.md'])
+  })
+})
+
+describe('file copies', () => {
+  const x = '/a/b/x.md'
+
+  test('saves the copy before the extraction', async () => {
+    const { run, events } = setup({ disk: { [x]: 'x' } })
+    await run()
+    expect(events).toEqual([`copy ${x}`, 'extract'])
+  })
+
+  test('a file that fails has a copy', async () => {
+    const { run, calls, copies } = setup({ disk: { [x]: 'x' }, extract: async () => { throw new NoGraphError('no graph') } })
+    await run()
+    expect(calls.failed).toHaveLength(1)
+    expect([...copies]).toEqual([x])
+  })
+
+  test('if the copy cannot be saved, the file is failed and the next file is imported', async () => {
+    const { run, calls } = setup({ disk: { [x]: 'x', '/a/b/y.md': 'y' }, copyError: x })
+    await run()
+    expect(calls.failed).toEqual([[x, 'The copy of the file cannot be saved: read-only file system']])
+    expect(calls.replaced).toEqual(['/a/b/y.md'])
+  })
+
+  test('a removal and a file that is gone from the disk delete the copy', async () => {
+    const indexed = [{ path: x, hash: 'hash:x' }, { path: '/a/b/y.md', hash: 'hash:y' }]
+    const { service, run, copies } = setup({ disk: { [x]: 'x' }, indexed, copies: [x, '/a/b/y.md'] })
+    await run()
+    expect([...copies]).toEqual([x])
+    await service.remove([x])
+    expect([...copies]).toEqual([])
+  })
+
+  test.each([
+    ['saves a copy of an indexed file with the same hash', { hash: 'hash:x' }, [x]],
+    ['does not save a copy of a changed file', { hash: 'hash:old' }, []],
+    ['saves a copy of a failed file that is on the disk', { hash: '', status: 'failed' as const }, [x]],
+  ])('backfill %s', async (_name, file, expected) => {
+    const { service, copies } = setup({ disk: { [x]: 'x' }, indexed: [{ path: x, ...file }] })
+    await service.backfill()
+    expect([...copies]).toEqual(expected)
+  })
+
+  test('backfill does not save a copy of a file that was removed during the backfill', async () => {
+    const indexed = [{ path: x, hash: 'hash:x' }]
+    const { service, copies } = setup({ disk: { [x]: 'x' }, indexed })
+    const done = service.backfill()
+    indexed.length = 0
+    await done
+    expect([...copies]).toEqual([])
   })
 })

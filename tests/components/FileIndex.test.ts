@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import FileIndex from '../../app/components/FileIndex.vue'
+import FileIndex from '#core/app/components/FileIndex.vue'
 import { expectAccessible } from './setup'
 
 const files = [
@@ -133,4 +133,18 @@ test('selects and clears only the files that the filter shows', async () => {
   expect(selection()).toEqual([files[1]!.path, files[0]!.path])
   await userEvent.click(all())
   expect(selection()).toEqual([files[1]!.path])
+})
+
+test('without a removal function there is no removal button', () => {
+  render(FileIndex, { props: { files } })
+  expect(screen.queryByRole('button', { name: 'Remove selected' })).toBeNull()
+  screen.getByRole('checkbox', { name: 'Select Notes on engines' })
+})
+
+test.each([
+  ['with', vi.fn(async () => true), 'No files. Add a folder.'],
+  ['without', undefined, 'No files. Add them in the importer.'],
+])('an empty list %s a removal function says where to add files', (_name, remove, text) => {
+  render(FileIndex, { props: { files: [], remove } })
+  screen.getByText(text)
 })

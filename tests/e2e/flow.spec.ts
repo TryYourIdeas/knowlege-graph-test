@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,22 +21,39 @@ test.afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true })
 })
 
-test('add two folders, ask, remove a file and ask again', async ({ page }) => {
-  await page.goto('/')
-  const row = (title: string) => page.getByRole('link', { name: title })
+const IMPORTER = 'http://127.0.0.1:7151'
+const SEARCH = 'http://127.0.0.1:7150'
+const link = (page: Page, title: string) => page.getByRole('link', { name: title })
+
+async function expectCopy(page: Page, title: string, text: string) {
+  // A title with the focus keeps its details panel, which can cover the next row.
+  await page.getByRole('heading', { level: 1 }).click()
+  const [tab] = await Promise.all([page.waitForEvent('popup'), link(page, title).click()])
+  await expect(tab.locator('body')).toContainText(text)
+  await tab.close()
+}
+
+test('import two folders, ask in search, remove a file in the importer and ask again', async ({ page: importer, context }) => {
+  await importer.goto(IMPORTER)
   for (const [i, title] of ['Notes about Ada', 'Notes about Grace'].entries()) {
-    await page.getByLabel('Folder path').fill(dirs[i]!)
-    await page.getByRole('button', { name: 'Add folder' }).click()
-    await expect(row(title)).toBeVisible()
+    await importer.getByLabel('Folder path').fill(dirs[i]!)
+    await importer.getByRole('button', { name: 'Add folder' }).click()
+    await expect(link(importer, title)).toBeVisible()
   }
+
+  const page = await context.newPage()
+  await page.goto(SEARCH)
+  const row = (title: string) => link(page, title)
   await expect(row('Notes about Ada')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove selected' })).toHaveCount(0)
 
   await row('Notes about Ada').hover()
   await expect(page.getByRole('tooltip')).toContainText('ada.md')
   await expect(page.getByRole('tooltip')).toContainText('Computing')
-  const [tab] = await Promise.all([page.waitForEvent('popup'), row('Notes about Ada').click()])
-  await expect(tab.locator('body')).toContainText('Ada Lovelace wrote notes.')
-  await tab.close()
+  await expectCopy(page, 'Notes about Ada', 'Ada Lovelace wrote notes.')
+  // The search application reads the copy, not the file.
+  await rm(join(dirs[1]!, 'grace.md'))
+  await expectCopy(page, 'Notes about Grace', 'Grace Hopper wrote a compiler.')
 
   const ask = async () => {
     await page.getByLabel('Ask about your documents').fill('What did Ada write?')
@@ -62,10 +79,13 @@ test('add two folders, ask, remove a file and ask again', async ({ page }) => {
   await expect(page.getByText('The graph has no answer.')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Select Notes about Grace' }).uncheck()
 
-  page.on('dialog', dialog => dialog.accept())
-  await page.getByRole('checkbox', { name: 'Select Notes about Ada' }).check()
-  await page.getByRole('button', { name: 'Remove selected' }).click()
-  await expect(row('Notes about Ada')).toBeHidden()
+  importer.on('dialog', dialog => dialog.accept())
+  await importer.getByRole('checkbox', { name: 'Select Notes about Ada' }).check()
+  await importer.getByRole('button', { name: 'Remove selected' }).click()
+  await expect(link(importer, 'Notes about Ada')).toBeHidden()
+
+  // The search page reads the list again and then clears the conversation.
+  await expect(row('Notes about Ada')).toBeHidden({ timeout: 15_000 })
   await expect(row('Notes about Grace')).toBeVisible()
   await expect(page.locator('article')).toHaveCount(0)
 

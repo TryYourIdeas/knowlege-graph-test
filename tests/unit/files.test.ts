@@ -2,8 +2,8 @@ import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { DirectoryError } from '../../server/domain/ingestion'
-import { createFileSource } from '../../server/infrastructure/files'
+import { DirectoryError } from '../../apps/importer/domain/ingestion'
+import { createFileSource } from '../../apps/importer/infrastructure/files'
 import { pdfWithText } from './pdf'
 
 let root: string
@@ -58,4 +58,9 @@ test('reads the text of each PDF page', async () => {
 test('reads a text file as one page', async () => {
   await writeFile(join(root, 'a.md'), '# Title')
   expect(await files.read(join(root, 'a.md'))).toEqual([{ text: '# Title' }])
+})
+
+test('hash gives the same value as scan', async () => {
+  await writeFile(join(root, 'a.md'), 'one')
+  expect(await files.hash(join(root, 'a.md'))).toBe((await files.scan(root)).files[0]!.hash)
 })
