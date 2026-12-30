@@ -7,3 +7,4 @@
 - [Design: import queue](2026-12-27-import-queue-design.md): queue, restart, retries and limits.
 - [Design: chat limited to selected files](2026-12-27-chat-file-scope-design.md): selection, conversation and limit.
 - [Design: failure report agent](2026-12-27-failure-report-design.md): hourly report about failures in the Langfuse traces.
+- [Design: importer and search applications](2026-12-30-two-apps-design.md): two applications, shared package, file copies and containers.
