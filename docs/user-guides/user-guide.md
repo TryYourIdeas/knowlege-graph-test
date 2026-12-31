@@ -58,6 +58,10 @@ If you restart the importer, the import continues. A file that was in progress s
 If the model endpoint or Neo4j does not respond, the files stay in the queue. The application tries again after 60 seconds.
 You cannot remove a file or a directory from the queue.
 
+The importer waits 60 seconds between two files. The line below the progress bar shows this pause.
+To change the time, set `IMPORT_PAUSE_SECONDS` in `.env`, then restart the importer. The value 0 stops the pause.
+While files are in the queue, you cannot remove files. The pause makes this time longer.
+
 The line below the progress bar shows the current file and step. During extraction, it also shows the number of completed passages.
 
 The application reads `.md`, `.txt` and `.pdf` files with text, with a maximum of 20 MB each.

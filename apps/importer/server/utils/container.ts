@@ -22,6 +22,7 @@ export const useContainer = lazyContainer(async () => {
     extract: text => extractGraph(llm, config.llm.ingestModel, text),
     summarize: (text, topics) => summarizeDocument(llm, config.llm.ingestModel, text, topics),
     now: () => new Date().toISOString(),
+    pauseMs: config.importPauseSeconds * 1000,
     tracer,
   })
   // The queue of the last run continues, and files without a title get one.

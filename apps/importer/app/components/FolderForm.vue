@@ -13,7 +13,7 @@ const progress = computed(() => props.job.total
 
 const percent = computed(() => props.job.total ? `${Math.floor((props.job.done / props.job.total) * 100)}%` : '')
 
-const STEPS = { reading: 'reading the file', extracting: 'extracting the graph', saving: 'saving to the graph', describing: 'writing the title and topics' }
+const STEPS = { waiting: 'waiting before the import', reading: 'reading the file', extracting: 'extracting the graph', saving: 'saving to the graph', describing: 'writing the title and topics' }
 const task = computed(() => {
   const current = props.job.current
   if (!current) return ''

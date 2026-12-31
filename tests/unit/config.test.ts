@@ -12,6 +12,7 @@ describe('loadConfig', () => {
       llm: { baseUrl: 'http://h:1', apiKey: 'k', ingestModel: 'i', searchModel: 's' },
       neo4j: { uri: 'bolt://n', user: 'u', password: 'p' },
       originalsDir: 'data/originals',
+      importPauseSeconds: 60,
     })
     expect(loadConfig({ ...full, ORIGINALS_DIR: '/data/originals' }).originalsDir).toBe('/data/originals')
   })
@@ -43,5 +44,14 @@ describe('failure reports', () => {
   })
   test('rejects an interval that is not a number', () => {
     expect(() => loadConfig({ ...full, ...langfuse, FAILURE_REPORT_MINUTES: 'x' })).toThrow('FAILURE_REPORT_MINUTES')
+  })
+})
+
+describe('pause between two imports', () => {
+  test.each([['0', 0], ['90', 90], [' ', 60]])('reads %j', (value, seconds) => {
+    expect(loadConfig({ ...full, IMPORT_PAUSE_SECONDS: value }).importPauseSeconds).toBe(seconds)
+  })
+  test.each(['x', '-1'])('rejects %j', (value) => {
+    expect(() => loadConfig({ ...full, IMPORT_PAUSE_SECONDS: value })).toThrow('IMPORT_PAUSE_SECONDS')
   })
 })
