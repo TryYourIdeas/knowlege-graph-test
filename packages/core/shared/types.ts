@@ -27,6 +27,8 @@ export interface JobState {
   revision: number
 }
 
+export const idleJob = (revision = 0): JobState => ({ running: false, total: 0, done: 0, failed: [], revision })
+
 export interface Source { n: number; chunkId: string; path: string; page?: number; text: string }
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }

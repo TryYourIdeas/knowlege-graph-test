@@ -16,7 +16,8 @@ function submit() {
   send(text, props.files)
 }
 
-const count = (files: string[]) => (files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : 'All files')
+const noun = (count: number) => (count === 1 ? 'file' : 'files')
+const scope = (files: string[]) => (files.length ? `${files.length} ${noun(files.length)}` : 'All files')
 </script>
 
 <template>
@@ -24,7 +25,7 @@ const count = (files: string[]) => (files.length ? `${files.length} file${files.
     <div class="turns" aria-live="polite">
       <article v-for="(turn, i) in turns" :key="i">
         <div class="question">
-          <h3>Query <span class="scope">{{ count(turn.files) }}</span></h3>
+          <h3>Query <span class="scope">{{ scope(turn.files) }}</span></h3>
           <p>{{ turn.question }}</p>
         </div>
         <ul v-if="turn.steps.length" class="steps muted">
@@ -47,7 +48,7 @@ const count = (files: string[]) => (files.length ? `${files.length} file${files.
       </article>
     </div>
     <p v-if="files?.length" class="limit" role="status">
-      The chat is limited to {{ files.length }} selected file{{ files.length === 1 ? '' : 's' }}.
+      The chat is limited to {{ files.length }} selected {{ noun(files.length) }}.
     </p>
     <form class="row" @submit.prevent="submit">
       <input v-model="question" type="text" aria-label="Ask about your documents" placeholder="Ask about your documents" autocomplete="off">

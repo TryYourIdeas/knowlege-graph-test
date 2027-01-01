@@ -27,6 +27,9 @@ function plainRequest(messages: Anthropic.MessageParam[], reminder: string): Ant
   return [{ role: 'user', content: parts.filter(Boolean).join('\n\n') }]
 }
 
+/** What a tool run gives back to the model. */
+export interface ToolOutcome { content: string; is_error?: true }
+
 /** A tool that an agent can use. `context` gives the tool what it can access. */
 export function defineTool<S extends z.ZodType, C, R>(
   name: string, description: string, schema: S, run: (input: z.infer<S>, context: C) => Promise<R>,
@@ -45,7 +48,7 @@ export async function runToolLoop(
   call: (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>,
   params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'messages' | 'tool_choice'>,
   messages: Anthropic.MessageParam[],
-  runTool: (use: Anthropic.ToolUseBlock) => Promise<Anthropic.ToolResultBlockParam>,
+  runTool: (use: Anthropic.ToolUseBlock) => Promise<ToolOutcome>,
   /** An instruction that the last call gets again. */
   reminder = '',
 ): Promise<{ text: string } | { failure: string }> {
@@ -59,9 +62,9 @@ export async function runToolLoop(
     }
     if (response.stop_reason !== 'tool_use') return { failure: `The model stopped without an answer (${response.stop_reason})` }
     if (n === MAX_CALLS) return { failure: `The model used all ${MAX_CALLS} calls and gave no answer` }
-    const results = []
+    const results: Anthropic.ToolResultBlockParam[] = []
     for (const block of response.content) {
-      if (block.type === 'tool_use') results.push(await runTool(block))
+      if (block.type === 'tool_use') results.push({ type: 'tool_result', tool_use_id: block.id, ...await runTool(block) })
     }
     messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: results })
   }
