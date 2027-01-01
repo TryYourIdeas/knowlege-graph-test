@@ -1,5 +1,5 @@
 import { reactive, ref } from 'vue'
-import type { ChatEvent, ChatMessage, Source } from '#core/shared/types'
+import type { ChatEvent, ChatMessage, Source } from '../../shared/types'
 import { request } from '#core/app/composables/request'
 
 export interface Turn {

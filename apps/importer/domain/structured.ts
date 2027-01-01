@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { z } from 'zod'
-import type { LlmClient } from './ports'
+import type { LlmClient } from '#core/domain/ports'
 
 /** Gets data from the model through a tool call. It tries two times. */
 export async function callTool<S extends z.ZodType>(llm: LlmClient, request: {

@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { LlmClient, Summary } from '#core/domain/ports'
-import { callTool } from '#core/domain/structured'
+import { callTool } from './structured'
 import { normalizeName } from '#core/domain/text'
 
 const MAX_TOPICS = 5

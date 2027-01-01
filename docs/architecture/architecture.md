@@ -13,7 +13,8 @@ The search application operates in a container. Both use the same Neo4j database
 | `apps/importer` | `domain`: ingestion, extraction, summary. `infrastructure`: the file system. Page and routes for import. |
 | `apps/search` | `domain`: agent, grounding, failure report. `infrastructure`: Langfuse failures, reports. Page and routes for chat. |
 
-Domain code depends only on domain code and on the interfaces in `packages/core/domain/ports.ts`.
+Domain code depends only on domain code, on the interfaces in the `ports.ts` files and on the `shared` types.
+Code that only one application uses is in that application. `packages/core` has the code for the two applications.
 Code outside `packages/core` imports it with the alias `#core`.
 `server/utils/container.ts` of each application connects the adapters to the domain.
 Only `neo4jGraph.ts` contains Cypher queries. Only `llm.ts` creates the SDK client.
@@ -64,7 +65,7 @@ The agent has four tools: `search_entities`, `get_relationships`, `search_chunks
 It makes a maximum of 10 model calls for each question.
 The last call is a plain request without tools. It contains the conversation and all tool results, and tells the model to answer.
 A second agent writes the failure reports. A timer starts it, and it reads Langfuse through the `FailureSource` port.
-Both agents use the tool loop in `packages/core/domain/toolLoop.ts`.
+Both agents use the tool loop in `apps/search/domain/toolLoop.ts`.
 A span that failed has the level `ERROR`. The report agent reads these spans, and its own model calls are not traced.
 If the user selects files, each tool gives only data of these files. The queries apply this limit, not the model.
 

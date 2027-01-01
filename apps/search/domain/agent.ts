@@ -1,9 +1,9 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
-import type { ChatEvent, ChatMessage, Source } from '#core/shared/types'
+import type { ChatEvent, ChatMessage, Source } from '../shared/types'
 import { ground } from './grounding'
 import { noTracer, type GraphRepository, type LlmClient, type Tracer } from '#core/domain/ports'
-import { defineTool, runToolLoop, type ToolOutcome } from '#core/domain/toolLoop'
+import { defineTool, runToolLoop, type ToolOutcome } from './toolLoop'
 
 const MAX_HISTORY = 10
 

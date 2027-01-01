@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { JobState } from '#core/shared/types'
+import type { JobState } from '../../shared/types'
 
 const props = defineProps<{ job: JobState; error?: string }>()
 const emit = defineEmits<{ add: [directory: string, subfolders: boolean] }>()

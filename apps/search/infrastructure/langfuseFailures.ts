@@ -1,4 +1,4 @@
-import type { FailureSource } from '#core/domain/ports'
+import type { FailureSource } from '../domain/ports'
 import type { Config } from '#core/infrastructure/config'
 
 interface Observation {

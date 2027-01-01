@@ -1,8 +1,9 @@
-import { idleJob, type JobState } from '#core/shared/types'
+import { idleJob, type JobState } from '../shared/types'
 import { NoGraphError } from './extraction'
 import { BusyError, createMutex } from './jobs'
-import { noTracer, Unavailable, type Chunk, type DocumentRef, type Extraction, type FileSource, type GraphRepository, type OriginalStore, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
-import { chunkPages } from '#core/domain/text'
+import { noTracer, Unavailable, type Chunk, type DocumentRef, type Extraction, type GraphRepository, type OriginalStore, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
+import { chunkPages } from './chunks'
+import type { FileSource } from './ports'
 
 export { BusyError } from './jobs'
 
