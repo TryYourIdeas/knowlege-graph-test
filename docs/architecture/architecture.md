@@ -30,6 +30,7 @@ Both applications open a file from its copy. The search container can only read 
 
 Ingestion: directory, files, queue of `Pending` nodes, chunks, extraction by `LLM_INGEST_MODEL`, Neo4j.
 One worker processes the queue. The importer starts it at the start of its server.
+Between two files of a job, the worker waits `IMPORT_PAUSE_SECONDS`.
 An adapter reports `Unavailable` if its service does not respond. Then the worker keeps the file and tries again.
 
 Titles and topics: one call for each file to `LLM_INGEST_MODEL`, then `Topic` nodes in Neo4j.

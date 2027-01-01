@@ -11,7 +11,7 @@ export interface FileEntry {
 /** What the job does now with one file. */
 export interface CurrentTask {
   path: string
-  step: 'reading' | 'extracting' | 'saving' | 'describing'
+  step: 'waiting' | 'reading' | 'extracting' | 'saving' | 'describing'
   passages?: { done: number; total: number }
 }
 

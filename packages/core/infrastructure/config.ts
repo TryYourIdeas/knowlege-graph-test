@@ -7,6 +7,8 @@ export interface Config {
   reports?: { minutes: number; dir: string }
   /** The folder of the file copies. */
   originalsDir: string
+  /** The pause of the importer between two files. */
+  importPauseSeconds: number
 }
 
 const REQUIRED = [
@@ -21,9 +23,12 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const [baseUrl, publicKey, secretKey] = ['LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY'].map(name => env[name]?.trim())
   const minutes = Number(env.FAILURE_REPORT_MINUTES?.trim() || 60)
   if (!(minutes >= 0)) throw new Error('FAILURE_REPORT_MINUTES must be a number of minutes, or 0')
+  const pause = Number(env.IMPORT_PAUSE_SECONDS?.trim() || 60)
+  if (!(pause >= 0)) throw new Error('IMPORT_PAUSE_SECONDS must be a number of seconds, or 0')
   const dir = env.FAILURE_REPORT_DIR?.trim() || 'docs/feedback/failures'
   return {
     originalsDir: env.ORIGINALS_DIR?.trim() || 'data/originals',
+    importPauseSeconds: pause,
     ...(baseUrl && publicKey && secretKey && minutes && { reports: { minutes, dir } }),
     ...(baseUrl && publicKey && secretKey && { langfuse: { baseUrl, publicKey, secretKey } }),
     llm: {

@@ -19,6 +19,8 @@ function setup(options: {
   copies?: string[]
   copyError?: string
   listed?: () => void
+  pauseMs?: number
+  onWait?: (service: { state: () => { current?: unknown } }) => void
   summarize?: (text: string, topics: string[]) => Promise<{ title: string; topics: string[] }>
 } = {}) {
   const calls = { extracted: [] as string[], replaced: [] as string[], failed: [] as [string, string][], removed: [] as string[], summaries: [] as [string, string][], scanned: [] as boolean[] }
@@ -74,7 +76,8 @@ function setup(options: {
     files,
     originals,
     now: () => 'now',
-    wait: async (ms) => { waits.push(ms) },
+    wait: async (ms) => { waits.push(ms); events.push(`wait ${ms}`); options.onWait?.(service) },
+    pauseMs: options.pauseMs,
     tracer: options.tracer,
     summarize: options.summarize,
     extract: async (text) => {
@@ -419,5 +422,51 @@ describe('file copies', () => {
     indexed.length = 0
     await done
     expect([...copies]).toEqual([])
+  })
+})
+
+describe('pause between two imports', () => {
+  const disk = { '/a/b/one.md': 'one', '/a/b/two.md': 'two', '/a/b/three.md': 'three' }
+
+  test('waits between two files, not before the first or after the last', async () => {
+    const { run, events } = setup({ disk, pauseMs: 5000 })
+    await run()
+    expect(events).toEqual([
+      'copy /a/b/one.md', 'extract', 'wait 5000',
+      'copy /a/b/two.md', 'extract', 'wait 5000',
+      'copy /a/b/three.md', 'extract',
+    ])
+  })
+
+  test('shows the file that waits', async () => {
+    const seen: unknown[] = []
+    const { run } = setup({ disk, pauseMs: 5000, onWait: service => seen.push(service.state().current) })
+    await run()
+    expect(seen).toEqual([{ path: '/a/b/two.md', step: 'waiting' }, { path: '/a/b/three.md', step: 'waiting' }])
+  })
+
+  test('a file that did not change causes no wait', async () => {
+    const { service, waits } = setup({
+      disk,
+      pauseMs: 5000,
+      indexed: [{ path: '/a/b/two.md', hash: 'hash:two' }],
+      queue: Object.keys(disk).map(path => ({ path })),
+    })
+    await service.resume()
+    await service.idle()
+    expect(waits).toEqual([5000])
+  })
+
+  test('a new job starts without a wait', async () => {
+    const { run, waits } = setup({ disk: { '/a/b/one.md': 'one' }, pauseMs: 5000 })
+    await run()
+    await run()
+    expect(waits).toEqual([])
+  })
+
+  test('without a pause time, no wait', async () => {
+    const { run, waits } = setup({ disk, pauseMs: 0 })
+    await run()
+    expect(waits).toEqual([])
   })
 })

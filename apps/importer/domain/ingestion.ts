@@ -24,15 +24,19 @@ interface Deps {
   tracer?: Tracer
   summarize?: (text: string, topics: string[]) => Promise<Summary>
   wait?: (ms: number) => Promise<unknown>
+  /** The time between the end of one import and the start of the next one in a job. */
+  pauseMs?: number
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function createIngestionService({ graph, files, originals, extract, now, tracer = noTracer, summarize, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Deps) {
+export function createIngestionService({ graph, files, originals, extract, now, tracer = noTracer, summarize, pauseMs = 0, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: Deps) {
   // Only one change of the graph at a time, also when the user adds a directory during a job.
   const exclusive = createMutex()
   let removing = false
   let inProgress: string | undefined
+  /** The job imported a file, so the next import waits. */
+  let imported = false
   /** Files that wait for a title. The queue has priority. */
   let untitled: string[] = []
   let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
@@ -127,10 +131,17 @@ export function createIngestionService({ graph, files, originals, extract, now, 
       await exclusive(() => graph.markFailed({ path: item.path, directory: item.directory, addedAt: now() }, reason))
       if (indexed) state.revision++
     } else if (indexed?.hash !== item.hash) {
+      // Before the count of starts: a stop during the pause is not a fault of the file.
+      if (imported && pauseMs) {
+        state.current = { path: item.path, step: 'waiting' }
+        await wait(pauseMs)
+        imported = false
+      }
       await graph.changeStarts(item.path, 1)
       inProgress = item.path
       try {
         await indexFile(item, !!indexed)
+        imported = true
       } catch (error) {
         // An outage is not the fault of the file.
         await graph.changeStarts(item.path, -1).catch(() => {})
@@ -178,6 +189,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
 
   function startWorker() {
     state.running = true
+    imported = false
     job = work()
       .catch((error) => { state.error = message(error) })
       .finally(() => { state.running = false; delete state.current })

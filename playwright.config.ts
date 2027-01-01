@@ -11,6 +11,7 @@ const env = {
   // No traces from the test.
   LANGFUSE_BASE_URL: '', LANGFUSE_PUBLIC_KEY: '', LANGFUSE_SECRET_KEY: '',
   ORIGINALS_DIR: join(tmpdir(), 'kg-e2e-originals'),
+  IMPORT_PAUSE_SECONDS: '0',
 }
 
 const app = (name: string, port: number) => ({
