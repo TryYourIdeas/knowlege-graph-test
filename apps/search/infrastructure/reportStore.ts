@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ReportStore } from '#core/domain/ports'
+import type { ReportStore } from '../domain/ports'
 
 export function createReportStore(dir: string): ReportStore {
   const write = async (name: string, text: string) => {

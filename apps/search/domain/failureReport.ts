@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import type { Failure, FailureSource, LlmClient, ReportStore } from '#core/domain/ports'
-import { defineTool, runToolLoop, type ToolOutcome } from '#core/domain/toolLoop'
+import type { LlmClient } from '#core/domain/ports'
+import type { Failure, FailureSource, ReportStore } from './ports'
+import { defineTool, runToolLoop, type ToolOutcome } from './toolLoop'
 
 /** Spans reach the trace server a short time after they end. */
 const DELAY_MS = 2 * 60_000

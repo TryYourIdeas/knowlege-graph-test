@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { ENTITY_TYPES, type Extraction, type LlmClient } from '#core/domain/ports'
-import { callTool } from '#core/domain/structured'
+import { callTool } from './structured'
 import { normalizeName } from '#core/domain/text'
 
 const name = z.string().trim().min(1).max(200)

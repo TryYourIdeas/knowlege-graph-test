@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { extname, isAbsolute, join } from 'node:path'
 import { extractText, getDocumentProxy } from 'unpdf'
 import { DirectoryError } from '../domain/ingestion'
-import type { FileSource } from '#core/domain/ports'
+import type { FileSource } from '../domain/ports'
 
 const EXTENSIONS = new Set(['.md', '.txt', '.pdf'])
 const MAX_BYTES = 20 * 1024 * 1024

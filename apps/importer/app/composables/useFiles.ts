@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import { idleJob, type FileEntry } from '#core/shared/types'
+import type { FileEntry } from '#core/shared/types'
+import { idleJob } from '../../shared/types'
 import { request, requestJson } from '#core/app/composables/request'
 
 export function useFiles() {
