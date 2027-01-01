@@ -4,9 +4,9 @@ import { createNeo4jGraph } from '../../infrastructure/neo4jGraph'
 import { createOriginalStore } from '../../infrastructure/originals'
 import { startTracing } from '../../infrastructure/tracing'
 
-/** The parts that the container of each application has. */
 let tracing: ReturnType<typeof startTracing> | undefined
 
+/** The parts that the container of each application has. */
 export async function openCore() {
   const config = loadConfig(process.env)
   const graph = createNeo4jGraph(config.neo4j)

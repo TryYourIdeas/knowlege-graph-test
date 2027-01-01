@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { ChatEvent, ChatMessage, Source } from '#core/shared/types'
 import { ground } from './grounding'
 import { noTracer, type GraphRepository, type LlmClient, type Tracer } from '#core/domain/ports'
-import { defineTool, runToolLoop } from '#core/domain/toolLoop'
+import { defineTool, runToolLoop, type ToolOutcome } from '#core/domain/toolLoop'
 
 const MAX_HISTORY = 10
 
@@ -71,7 +71,7 @@ async function answerQuestion(
   const scope = files?.length ? files : undefined
   let seenText = ''
 
-  async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
+  async function runTool(call: Anthropic.ToolUseBlock): Promise<ToolOutcome> {
     emit({ type: 'tool', name: call.name, input: call.input })
     return tracer.span('tool', call.name, call.input, async (output) => {
       try {
@@ -82,13 +82,13 @@ async function answerQuestion(
         const result = JSON.stringify(content)
         seenText += result
         output(content)
-        return { type: 'tool_result', tool_use_id: call.id, content: result }
+        return { content: result }
       } catch (error) {
         const reason = error instanceof z.ZodError ? 'The input is not valid' : 'The tool failed'
         // The trace gets the cause. The model does not.
         const detail = (error as Error).message
         output({ error: reason, detail }, `${reason}: ${detail}`)
-        return { type: 'tool_result', tool_use_id: call.id, content: reason, is_error: true }
+        return { content: reason, is_error: true }
       }
     })
   }
@@ -100,17 +100,14 @@ async function answerQuestion(
     runTool,
     'After each statement, cite its source in the form [c:<chunk id>].',
   )
-  if ('text' in outcome) return finish(outcome.text)
-  emit({ type: 'error', message: outcome.failure })
+  if ('failure' in outcome) return emit({ type: 'error', message: outcome.failure })
 
-  async function finish(text: string) {
-    const { answer, chunkIds } = ground(text, retrieved, seenText)
-    const chunks = chunkIds.length ? await graph.readChunks(chunkIds, scope) : []
-    // A chunk can disappear if the user removes its file during the answer.
-    const sources: Source[] = chunkIds.flatMap((chunkId, i) => {
-      const chunk = chunks.find(c => c.id === chunkId)
-      return chunk ? [{ n: i + 1, chunkId, path: chunk.path, page: chunk.page, text: chunk.text }] : []
-    })
-    emit({ type: 'done', answer, sources, grounded: sources.length > 0 })
-  }
+  const { answer, chunkIds } = ground(outcome.text, retrieved, seenText)
+  const chunks = chunkIds.length ? await graph.readChunks(chunkIds, scope) : []
+  // A chunk can disappear if the user removes its file during the answer.
+  const sources: Source[] = chunkIds.flatMap((chunkId, i) => {
+    const chunk = chunks.find(c => c.id === chunkId)
+    return chunk ? [{ n: i + 1, chunkId, path: chunk.path, page: chunk.page, text: chunk.text }] : []
+  })
+  emit({ type: 'done', answer, sources, grounded: sources.length > 0 })
 }

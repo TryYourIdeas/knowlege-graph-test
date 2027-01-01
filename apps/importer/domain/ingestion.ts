@@ -1,7 +1,7 @@
-import type { JobState } from '#core/shared/types'
+import { idleJob, type JobState } from '#core/shared/types'
 import { NoGraphError } from './extraction'
 import { BusyError, createMutex } from './jobs'
-import { noTracer, Unavailable, type Chunk, type Extraction, type FileSource, type GraphRepository, type OriginalStore, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
+import { noTracer, Unavailable, type Chunk, type DocumentRef, type Extraction, type FileSource, type GraphRepository, type OriginalStore, type PendingFile, type Summary, type Tracer } from '#core/domain/ports'
 import { chunkPages } from '#core/domain/text'
 
 export { BusyError } from './jobs'
@@ -39,7 +39,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
   let imported = false
   /** Files that wait for a title. The queue has priority. */
   let untitled: string[] = []
-  let state: JobState = { running: false, total: 0, done: 0, failed: [], revision: 0 }
+  let state = idleJob()
   let job = Promise.resolve()
 
   /** Takes files out of the graph, with their copies. */
@@ -88,6 +88,11 @@ export function createIngestionService({ graph, files, originals, extract, now, 
     }
   }
 
+  async function fail(doc: DocumentRef, reason: string) {
+    state.failed.push({ path: doc.path, error: reason })
+    await exclusive(() => graph.markFailed(doc, reason))
+  }
+
   async function indexFile({ path, directory, hash }: PendingFile, known: boolean) {
     const doc = { path, directory, addedAt: now() }
     await tracer.span('span', 'ingest-file', path, async (output) => {
@@ -99,57 +104,62 @@ export function createIngestionService({ graph, files, originals, extract, now, 
         const { results, missed } = await extractAll(path, chunks)
         state.current = { path, step: 'saving' }
         await exclusive(() => graph.replaceDocument({ ...doc, hash }, results))
-        const problems = missed ? [`${missed} of ${chunks.length} passages have no graph data. Their text is searchable.`] : []
-        if (missed) state.failed.push({ path, error: problems[0]! })
+        const partial = missed ? `${missed} of ${chunks.length} passages have no graph data. Their text is searchable.` : ''
+        if (partial) state.failed.push({ path, error: partial })
         const undescribed = await describe(path, chunks.map(chunk => chunk.text).join('\n').slice(0, SUMMARY_CHARS))
-        if (undescribed) problems.push(undescribed)
-        output({ passages: chunks.length, withoutGraphData: missed }, problems.join(' ') || undefined)
+        output({ passages: chunks.length, withoutGraphData: missed }, [partial, undescribed].filter(Boolean).join(' ') || undefined)
       } catch (error) {
         // The file stays in the queue and in the graph.
         if (error instanceof Unavailable) throw error
         const gone = (error as NodeJS.ErrnoException).code === 'ENOENT'
+        const reason = message(error)
         // A file that the user deleted is not a failure.
-        output({ error: message(error) }, gone ? undefined : message(error))
-        if (gone) {
-          await exclusive(() => drop([path]))
-        } else {
-          state.failed.push({ path, error: message(error) })
-          await exclusive(() => graph.markFailed(doc, message(error)))
-        }
+        output({ error: reason }, gone ? undefined : reason)
+        if (gone) await exclusive(() => drop([path]))
+        else await fail(doc, reason)
       }
     })
     // Old content of this file is gone now.
     if (known) state.revision++
   }
 
+  /** Marks a file as failed that stopped the application too many times. */
+  async function giveUp({ path, directory }: PendingFile, known: boolean) {
+    const reason = `The application stopped ${MAX_STARTS} times during the import of this file`
+    await tracer.span('span', 'ingest-file', path, async output => output({ error: reason }, reason))
+    await fail({ path, directory, addedAt: now() }, reason)
+    if (known) state.revision++
+  }
+
+  async function pauseAfterImport(nextPath: string) {
+    if (!imported || !pauseMs) return
+    state.current = { path: nextPath, step: 'waiting' }
+    await wait(pauseMs)
+    imported = false
+  }
+
+  /** Imports one file. It counts the start, so that a stop of the application during the import shows. */
+  async function importFile(item: PendingFile, known: boolean) {
+    // Before the count of starts: a stop during the pause is not a fault of the file.
+    await pauseAfterImport(item.path)
+    await graph.changeStarts(item.path, 1)
+    inProgress = item.path
+    try {
+      await indexFile(item, known)
+      imported = true
+    } catch (error) {
+      // An outage is not the fault of the file.
+      await graph.changeStarts(item.path, -1).catch(() => {})
+      throw error
+    } finally {
+      inProgress = undefined
+    }
+  }
+
   async function processFile(item: PendingFile) {
     const indexed = (await graph.listFiles()).find(f => f.path === item.path && f.status === 'indexed')
-    if (item.starts >= MAX_STARTS) {
-      const reason = `The application stopped ${MAX_STARTS} times during the import of this file`
-      state.failed.push({ path: item.path, error: reason })
-      await tracer.span('span', 'ingest-file', item.path, async output => output({ error: reason }, reason))
-      await exclusive(() => graph.markFailed({ path: item.path, directory: item.directory, addedAt: now() }, reason))
-      if (indexed) state.revision++
-    } else if (indexed?.hash !== item.hash) {
-      // Before the count of starts: a stop during the pause is not a fault of the file.
-      if (imported && pauseMs) {
-        state.current = { path: item.path, step: 'waiting' }
-        await wait(pauseMs)
-        imported = false
-      }
-      await graph.changeStarts(item.path, 1)
-      inProgress = item.path
-      try {
-        await indexFile(item, !!indexed)
-        imported = true
-      } catch (error) {
-        // An outage is not the fault of the file.
-        await graph.changeStarts(item.path, -1).catch(() => {})
-        throw error
-      } finally {
-        inProgress = undefined
-      }
-    }
+    if (item.starts >= MAX_STARTS) await giveUp(item, !!indexed)
+    else if (indexed?.hash !== item.hash) await importFile(item, !!indexed)
     await graph.dequeue(item.path, item.hash)
   }
 
@@ -195,8 +205,6 @@ export function createIngestionService({ graph, files, originals, extract, now, 
       .finally(() => { state.running = false; delete state.current })
   }
 
-  const newState = (): JobState => ({ running: false, total: 0, done: 0, failed: [], revision: state.revision })
-
   /** Removes the files that are gone and puts the new and changed files in the queue. */
   async function add(directory: string, found: { path: string; hash: string }[], subfolders: boolean) {
     const indexed = await graph.listFiles()
@@ -210,7 +218,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
     const unchanged = new Set(indexed.filter(f => f.status === 'indexed').map(f => `${f.path}\n${f.hash}`))
     const changed = found.filter(f => !unchanged.has(`${f.path}\n${f.hash}`)).map(f => ({ ...f, directory }))
     const added = await graph.enqueue(changed)
-    if (!state.running) state = newState()
+    if (!state.running) state = idleJob(state.revision)
     state.directory = directory
     state.total += added
     if (gone.length) state.revision++
@@ -243,7 +251,7 @@ export function createIngestionService({ graph, files, originals, extract, now, 
           ? (await graph.listFiles()).filter(f => f.status === 'indexed' && !f.title).map(f => f.path)
           : []
         if (!pending && !untitled.length) return
-        state = { ...newState(), total: pending + untitled.length }
+        state = { ...idleJob(state.revision), total: pending + untitled.length }
         startWorker()
       })
     },

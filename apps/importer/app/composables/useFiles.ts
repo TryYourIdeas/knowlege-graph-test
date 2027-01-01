@@ -1,10 +1,10 @@
 import { ref } from 'vue'
-import type { FileEntry, JobState } from '#core/shared/types'
-import { request } from '#core/app/composables/request'
+import { idleJob, type FileEntry } from '#core/shared/types'
+import { request, requestJson } from '#core/app/composables/request'
 
 export function useFiles() {
   const files = ref<FileEntry[]>([])
-  const job = ref<JobState>({ running: false, total: 0, done: 0, failed: [], revision: 0 })
+  const job = ref(idleJob())
   const error = ref('')
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -22,8 +22,8 @@ export function useFiles() {
   async function refresh() {
     clearTimeout(timer)
     await attempt(async () => {
-      job.value = await (await request('/api/ingestion')).json()
-      files.value = await (await request('/api/files')).json()
+      job.value = await requestJson('/api/ingestion')
+      files.value = await requestJson('/api/files')
     })
     if (job.value.running) timer = setTimeout(refresh, 1000)
   }

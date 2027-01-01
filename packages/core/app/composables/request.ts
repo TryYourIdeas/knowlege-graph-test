@@ -9,3 +9,7 @@ export async function request(url: string, body?: unknown, signal?: AbortSignal)
   }
   return response
 }
+
+export async function requestJson<T>(url: string): Promise<T> {
+  return (await request(url)).json() as Promise<T>
+}

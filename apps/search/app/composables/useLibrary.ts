@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { request } from '#core/app/composables/request'
+import { requestJson } from '#core/app/composables/request'
 import type { FileEntry } from '#core/shared/types'
 
 const INTERVAL_MS = 10_000
@@ -18,7 +18,7 @@ export function useLibrary() {
 
   async function read() {
     try {
-      const next: FileEntry[] = await (await request('/api/files')).json()
+      const next = await requestJson<FileEntry[]>('/api/files')
       if (changed(files.value, next)) resetKey.value++
       files.value = next
       error.value = ''

@@ -1,7 +1,6 @@
-import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { Failure, FailureSource, LlmClient, ReportStore } from '#core/domain/ports'
-import { defineTool, runToolLoop } from '#core/domain/toolLoop'
+import { defineTool, runToolLoop, type ToolOutcome } from '#core/domain/toolLoop'
 
 /** Spans reach the trace server a short time after they end. */
 const DELAY_MS = 2 * 60_000
@@ -47,15 +46,13 @@ export function createFailureReporter({ source, store, llm, model, now }: Deps) 
       params => llm.create(params),
       { model, max_tokens: 8000, system: SYSTEM, tools: TOOLS.map(t => t.definition) },
       [{ role: 'user', content: `Analyze the ${context.failures.length} failures.` }],
-      async (use): Promise<Anthropic.ToolResultBlockParam> => {
-        const result = (content: string, is_error = false) =>
-          ({ type: 'tool_result' as const, tool_use_id: use.id, content, ...(is_error && { is_error }) })
+      async (use): Promise<ToolOutcome> => {
         const tool = TOOLS.find(t => t.definition.name === use.name)
-        if (!tool) return result(`Unknown tool: ${use.name}`, true)
+        if (!tool) return { content: `Unknown tool: ${use.name}`, is_error: true }
         try {
-          return result(JSON.stringify(await tool.run(use.input, context)))
+          return { content: JSON.stringify(await tool.run(use.input, context)) }
         } catch {
-          return result('The tool failed', true)
+          return { content: 'The tool failed', is_error: true }
         }
       },
     )
